@@ -6342,6 +6342,40 @@ on their current majors (`checkout@v7`, `setup-dotnet@v6`,
 one update was in the WSL Debian: nghttp2 `1.64.0-1.1+deb13u2` (h2load), and
 Docker `26.1.5+dfsg1-9+deb13u1+b1`.
 
+## 2026-11-28 — Advance the pin to 7cf4950e: the `ServerWriteBatchingTests` flake was the test's
+
+Hermod `14437ed7` → `7cf4950e`, Styx unchanged. Seven first-parent commits:
+the HTTP/1.x server's request-body limits (`059b08a4`, `081eeca4`) and
+Hermod#369, below. Nothing under `HTTP2/` changed.
+
+**The flake of the entry before this one was the tests', not the
+server's.** A trace of one failing run of `ABatchBlockedByFlowControl_IsFlushed`
+put the request at 111 ms and the handler's start at 205 ms, on a thread
+the pool had only just added. In between, the test sent 900 pings, about
+ten a millisecond, waiting for the octet of DATA by pinging until it was
+there. After a thousand without request progress the flood guard ended
+the connection with `ENHANCE_YOUR_CALM`, as it should. The DATA was not
+lost; its handler had not run. The pings had also weakened what both tests
+are for: an answer to a ping is a write of the server's, and may take a
+held-back frame along.
+
+Hermod#369 (`dcb77ea0`) adds `PipedH2ServerConnection.TryFrameAsync`, which
+waits for a frame by reading alone, and both tests use it. The server is
+unchanged. Measured before the merge:
+
+- the fixture: 30 runs of 30 green, where 2 in 10 had been red;
+- falsified: with the writer loop's `EndBatchAsync` skipped when nothing is
+  sendable, both tests fail, 3 runs of 3, at the 10 s step timeout;
+- `Hermod.Tests.HTTP2`: 850/850, 3 runs.
+
+### Verified at the new pin
+
+- build: 0 errors, Debug and Release
+- `Tests.HTTP2`: 855/855 on Windows; `Hermod.Tests.HTTP2`: 850/850
+- `run-tests.sh`: 49/49
+- h2spec: 146/146 over h2 and over h2c
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

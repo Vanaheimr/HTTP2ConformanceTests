@@ -9,7 +9,7 @@ direction-neutral framing, HPACK, stream layer, settings, HTTP semantics —,
 `Server`, `Client` and `WebSocket`). This repo adds the `Demo/` host,
 the `tests/` live-host raw-frame harnesses, the `h2bench` benchmark, and the
 h2spec/Autobahn drivers; the
-708 NUnit unit + integration tests live with the stack in Hermod
+855 NUnit unit + integration tests live with the stack in Hermod
 (`HermodTests/HTTP2/`).
 
 This is a learning/reference implementation in the spirit of the Vanaheimr
@@ -55,7 +55,7 @@ falls back to HTTP/1.1 — use a curl with nghttp2, or .NET's `HttpClient`.
 Target framework is `net11.0` (since 2026-11-19, with Hermod and Styx). Uses a
 self-signed cert generated at startup.
 
-**Tests:** most coverage is the **708 NUnit tests** in
+**Tests:** most coverage is the **855 NUnit tests** in
 `libs/Hermod/HermodTests/HTTP2/` — run `dotnet test HTTP2.slnx --filter
 "FullyQualifiedName~Tests.HTTP2"`. The remaining **49** live-host harness runs
 (demo-driven raw-frame scenarios) run via `tests/run-tests.sh`; conformance via
@@ -184,7 +184,9 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   CONTINUATION-flood (CVE-2024-27316), PING/SETTINGS floods, stream-ID exhaustion,
   in/outbound `MAX_HEADER_LIST_SIZE` on both roles (shared accounting in
   `HTTP2HeaderList`), and Slowloris/idle/handshake/SETTINGS-ACK
-  timeouts. Every time source is injectable via the BCL `System.TimeProvider`
+  timeouts. Both roles hold every field to RFC 9113 §8.2 and §8.2.1
+  (`HTTP2FieldCharacters`, since 2026-11-26), the client a response's
+  pseudo-header fields too. Every time source is injectable via the BCL `System.TimeProvider`
   (`HTTP2ClientOptions.TimeProvider` / `HTTP2Timeouts.TimeProvider`, default
   `TimeProvider.System`) for deterministic clock/timeout tests. The §9.2 TLS
   profile is enforced on both roles: renegotiation off, and a TLS 1.2 cipher
@@ -238,9 +240,11 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   and the stale prefix is truncated), conditional GETs round-trip to 304, and
   `MaxRedirects` follows `Location` with the §15.4 rewriting rules — but only
   within this connection's own origin, since pooling is single-origin by design.
-  A cookie jar remains open — see the task list.
+  Since 2026-11-27 Hermod's `HTTP/` reads `Set-Cookie` and `Cookie` as
+  RFC 6265bis has a user agent read them (`HTTPCookie`). A cookie jar that
+  stores and sends them remains open — see the task list.
 
-**Verification:** **708/708** NUnit tests and **49/49** harness runs on *both*
+**Verification:** **855/855** NUnit tests and **49/49** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
 Debian 13 — all gated per push by `.github/workflows/ci.yml`. The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
@@ -643,7 +647,7 @@ survives and they stop being re-proposed as "what comes next":
 | Item | Why it is parked |
 |---|---|
 | **Server-side shared cache** (RFC 9111 reverse-proxy mode) | Would reuse the direction-neutral `HTTPCache` and exercise what is dead today (`s-maxage`, `must-revalidate`, shared-vs-private storability, origin-side `Vary`). Its old architectural argument, a second consumer proving the cache logic direction- and version-neutral, is partly met since 2026-11-21: the HTTP/1.x client now uses the same logic from Hermod's `HTTP/`. A server-side consumer would still be the first in the other direction. |
-| **RFC 9421** — HTTP Message Signatures | The most expensive of the batch, and the cost is not the crypto: it needs a full RFC 9651 structured-fields implementation, because the signature base must be byte-identical on both ends and the `sf` parameter demands strict re-serialization. We only ever built the slices we needed. Also, `Ed25519` is absent from the BCL on .NET 10 (verified), so the algorithm the RFC's own examples use is unreachable without breaking the no-NuGet rule. Composes well with the RFC 9530 digests already in place — signatures cover `Content-Digest`, not the body. |
+| **RFC 9421** — HTTP Message Signatures over HTTP/2 | Since 2026-11-28 Hermod has RFC 9421 in its version-neutral `HTTP/MessageSignatures` (signature base, all six registered algorithms, the RFC's own test vectors), bound to HTTP/1.x only: it reads its components from the raw header lines. What is left here is an HTTP/2 binding, over the decoded field list and the pseudo-header fields. Ed25519 comes from BouncyCastle there, since the BCL has none, so whether an HTTP/2 binding may use it is a question for the no-NuGet rule. Composes with the RFC 9530 digests already in place — signatures cover `Content-Digest`, not the body. |
 | **RFC 9298** — CONNECT-UDP | Mostly reuse (extended CONNECT + `IHTTP2Tunnel` exist; add `:protocol = connect-udp` and RFC 9297 capsules), but over HTTP/2 it is the *degraded* path. MASQUE's point is HTTP/3 datagrams, so the natural home is the sibling project, not here. |
 
 **HTTP/3 is not on either list, and never was.** It is a different transport —

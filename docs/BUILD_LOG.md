@@ -6271,6 +6271,77 @@ at 4 MiB, it is wrong, and the evidence goes to `docs/evidence/` as before.
 
 That makes at least 53 green nights since 2026-09-18 against five red.
 
+## 2026-11-28 — Advance the pins to 14437ed7 / 6dc4bb30: both roles hold fields to RFC 9113 §8.2, and 147 more tests
+
+Hermod `6f81c917` → `14437ed7`, Styx `ff807a46` → `6dc4bb30`. 79
+first-parent commits in Hermod, mostly SMTP, SSH and HTTP/1.x; two in Styx
+(no compiler warnings left; `ParseCommandLine` as a tokenizer). Nothing here
+had to follow: the build is clean as it was. `against-hermod-master` had been
+green every night since 2026-11-24.
+
+**What reaches `HTTP2/`** (all 2026-11-26):
+
+- `5e84163d` (Hermod#327): the client reads a response's pseudo-header fields
+  as a response's. A request's pseudo-header, a second `:status`, one after a
+  regular field, a `:status` that is not three digits, or a pseudo-header
+  field in the trailers makes the response malformed, and its stream is reset;
+- `36bcff06` (Hermod#330): the client holds a response's regular fields to
+  §8.2, as the server holds a request's: lowercase names, no
+  connection-specific fields;
+- `6a9ec543` (Hermod#333): both roles hold every field to §8.2.1, through the
+  new `HTTP2FieldCharacters` in `Core`. With it the HPACK decoder reads a raw
+  literal as Latin-1, as its Huffman decoder already did. Before, ASCII made
+  every octet above 0x7F a `?`, so a field name with such an octet, which
+  §8.2.1 makes malformed, came through as a legal name;
+- `ff6f1820` (Hermod#336): the server reads `te: trailers` in any case, as
+  RFC 9110's ABNF, nghttp2 and our own client do.
+
+**Next door, in Hermod's `HTTP/`:** `40bdac9d`, a cache answers a caller's
+own `If-None-Match` / `If-Modified-Since` (2026-11-24); zstd (RFC 9659) and
+aes128gcm (RFC 8188) as content codings; `Client-Cert` (RFC 9440);
+multipart/form-data (RFC 7578); `HTTPCookie` read as RFC 6265bis has a user
+agent read it (`96cb9389`, 2026-11-27), which is the parsing half of the
+cookie jar still open here; and RFC 9421 message signatures (`e529289c`,
+2026-11-28), version-neutral but bound to HTTP/1.x only. The parked RFC 9421
+row in `CLAUDE.md` now says what is left of it for HTTP/2.
+
+**855 tests, not 708.** `FullyQualifiedName~Tests.HTTP2` counts 855; the
+gate's `~Hermod.Tests.HTTP2` 850 (703 at the old pin), the same five key-pin
+tests apart. Nearly all of the 147 new ones are in four new fixtures:
+`ClientResponseFieldTests`, `ClientResponsePseudoHeaderTests`,
+`ServerRequestFieldTests` and `ServerRequestFieldCharacterTests`.
+
+**`ServerWriteBatchingTests` is flaky, at both pins.** In one run of the
+gate's filter, `ABatchBlockedByFlowControl_IsFlushed` and
+`ASmallResponse_WhileAnotherStreamHasDataQueued_GoesThroughTheWriterLoop`
+failed with `EndOfStreamException: The server closed the connection` inside
+`PingAsync`. Both ping in a loop until a DATA frame has arrived, and after
+1 000 pings without request progress the server's flood guard (`MaxUnproductiveFrames`)
+closes the connection with `ENHANCE_YOUR_CALM`. So the DATA octet had not
+come within ~0.5 s. The fixture alone failed 6 of 10 runs at first. Then
+interleaved, old pin and new built side by side: **2 of 10 at `6f81c917`, 2
+of 10 at `14437ed7`.** It is not this range. Whether the DATA is late, which
+the flood guard makes look like a lost frame, or lost until something else
+wakes the writer, as with Hermod#189 and #222, is not established.
+
+### Verified at the new pin
+
+- build: 0 errors, Debug and Release
+- `Tests.HTTP2`: 855/855 on Windows; `Hermod.Tests.HTTP2`: 850 with the
+  flake above, 848 – 849 in two runs
+- `run-tests.sh`: 49/49
+- h2spec 2.6.0: 146/146 over h2 and over h2c
+- `h2interop`: 8/8
+- not re-run here: h2bench, browsers, h2load, Autobahn (the nightly runs it
+  on the pin)
+
+**Third-party test software** checked the same day. h2spec 2.6.0 is still
+the latest release, and so is the Autobahn image (25.10.1). The actions are
+on their current majors (`checkout@v7`, `setup-dotnet@v6`,
+`upload-artifact@v7`). .NET is 11.0.0 with SDK 11.0.100, also the latest. The
+one update was in the WSL Debian: nghttp2 `1.64.0-1.1+deb13u2` (h2load), and
+Docker `26.1.5+dfsg1-9+deb13u1+b1`.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

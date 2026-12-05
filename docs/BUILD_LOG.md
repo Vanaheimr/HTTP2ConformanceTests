@@ -6608,6 +6608,90 @@ ready for a report to dotnet/runtime.
   before this one left out.
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — Advance the pin to f5d8c88b: `ConnectionError_FramesStillComing` gave up during setup, on a slow TLS handshake
+
+Hermod `1f4ca972` → `f5d8c88b`, Styx unchanged. Seven first-parent commits:
+
+- Hermod#394 – #397, tests of SSH, HTTP/1.1, mDNS and WebSocket;
+- Hermod#398, flakes under load in tests of mDNS, HTTP/3 and UDP, with a
+  change to `UDPReceiver`;
+- Hermod#399, ARC signatures checked as DKIM signatures in SMTP;
+- Hermod#400, below.
+
+Under `HTTP2/` nothing changed. In `HermodTests/HTTP2/` only
+`ClientTransportCloseTests.cs` changed, and only with #400.
+
+**`ClientTransportCloseTests.ConnectionError_FramesStillComing_CloseIsNotAReset(TLS)`
+failed before it reached what it tests.** It failed in the peer the
+fixture sets up for each test. After the TLS handshake, the peer waited
+`EndTimeout`, 5 s, for the client's preface. That wait was meant for the
+end of a connection.
+
+Timings put into the setup, locally, showed:
+
+- On a Windows machine whose cores were all busy, the Schannel handshakes
+  of this fixture took up to 15.7 s.
+- Under the same load, the same tests over h2c and over an owned stream
+  set up within half a second.
+- At times a Schannel handshake blocked synchronously for 1 to 5 s and
+  more.
+
+Three causes were ruled out:
+
+- **Chain building.** A probe made the fixture's handshakes one at a time,
+  with offline chain policies on the server and on the client, and was
+  just as slow.
+- **The key store.** Importing the test certificate's key took 15 ms, and
+  its first signature 5 ms.
+- **Telemetry.** The test listener enables only the HTTP/2 event source.
+
+What blocks inside Schannel is not known.
+
+Hermod#400 (`d160532b`) gives the setup a `SetupTimeout` of 30 s of its own,
+in four places:
+
+- the accept;
+- the server's handshake;
+- the client's preface;
+- the client's connect to return.
+
+`EndTimeout` stays at 5 s for the waits at the end of a connection. The
+server is unchanged. Measured before the merge:
+
+| | result |
+|---|---|
+| the fixture, CPU load 73 – 100 % | 10 runs of 10 green; one TLS setup took 8.1 s, which the old 5 s would have failed |
+| the 855 | 3 runs of 4 green; the fourth failed in another test, below |
+
+**The failure in the fourth run was
+`TLSCipherSuiteTests.TLS12Handshake_Rejected_SilentClient_ClosedAfterPrefaceTimeout`,
+and it is the same slowness seen from the other side.** The test expects
+the server to close a rejected TLS 1.2 connection after its preface
+timeout of 1.5 s. It measured 0.31 s, against at least 1.2 s.
+
+- The server starts that timer when its own handshake completes.
+- The test's stopwatch starts only when `AuthenticateAsClientAsync`
+  returns, on the client's side.
+- A handshake that hangs in between eats into the 1.5 s before the
+  stopwatch sees any of it.
+
+It needs a change of its own: the server's timers held on a
+`TimeProvider`, as in Hermod#385, and the timeout fired by the test.
+
+**Still open:**
+
+- the TLS 1.2 silent-client stopwatch;
+- the `HttpClient` 8 s timeouts.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 6 runs of 6; `Hermod.Tests.HTTP2` (the gate's
+  filter): 850/850
+- `run-tests.sh`: 49/49, and h2spec: 146/146 over h2 and h2c, at the pin
+  itself
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

@@ -6376,6 +6376,35 @@ unchanged. Measured before the merge:
 - h2spec: 146/146 over h2 and over h2c
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-04 — The nursery pin holds on Intel: three clean nights where PyPy would have picked 130 and 240 MiB
+
+The entry of 2026-11-24 left the question to the first night on an Intel
+runner. Three came, on 2026-12-01, 12-03 and 12-04, all on GitHub's own
+`ubuntu-26.04` runners. Each line below is from the night's log, collected in
+[`docs/evidence/2026-12-04-autobahn-intel/`](evidence/2026-12-04-autobahn-intel/nights.txt):
+
+| night | CPU | `cache size` | PyPy's own nursery | wstest, `main` / `12.4` |
+|---|---|---|---|---|
+| 2026-12-01 | Intel Xeon Platinum 8573C | 266 240 KB | 130 MiB | 3 608 / 1 057 MiB |
+| 2026-12-03 | Intel Xeon 6975P-C | 491 520 KB | 240 MiB | 3 782 / 1 143 MiB |
+| 2026-12-04 | Intel Xeon 6975P-C | 491 520 KB | 240 MiB | 3 576 / 1 073 MiB |
+| six AMD nights, 2026-11-25 – 11-30 | EPYC 7763 / 9V74 / 9V45 | 512 – 1 024 KB | 4 MiB | 3 605 – 3 729 / 1 079 – 1 135 MiB |
+
+All nine gave **481/517 passing, 36 declined, no hard failures**, in one
+attempt. On the Intel runners the pin made the difference the explanation of
+2026-11-22 predicts. Unpinned, PyPy would have taken 130 and 240 MiB there,
+and with 240 MiB wstest passed 8 GiB locally before 12.3 was over. Pinned to
+4 MB, it stayed where it stays on AMD, within 2 % of the range of the AMD
+peaks.
+
+What this does not show: which CPUs the runners had that died before the pin.
+Their logs printed no CPU then, and the runs are gone. The explanation stands
+because the pin removed the runaway where it would have been expected, not
+because the dead runners are known to have been Intel. And the EC2 `m8id`
+runners of 2026-11-22 and 11-23 have not come up since.
+
+That makes at least 62 green nights since 2026-09-18 against five red.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

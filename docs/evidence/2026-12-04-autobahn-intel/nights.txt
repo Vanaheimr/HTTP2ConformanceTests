@@ -1,0 +1,66 @@
+Autobahn, nightly.yml, the nights with the PyPy nursery pinned to 4 MB (tests/autobahn.sh), as each night's log printed them.
+Night (UTC start) and the commit it ran on; the lines are verbatim from the Autobahn step.
+
+== 2026-12-04T04:06 UTC, 583a4e35
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: Intel(R) Xeon(R) 6975P-C, cache size 491520 KB. PyPy's own nursery here: 240 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1073 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3576 MiB.
+
+== 2026-12-03T01:59 UTC, 583a4e35
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: Intel(R) Xeon(R) 6975P-C, cache size 491520 KB. PyPy's own nursery here: 240 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1143 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3782 MiB.
+
+== 2026-12-01T20:51 UTC, 583a4e35
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: INTEL(R) XEON(R) PLATINUM 8573C, cache size 266240 KB. PyPy's own nursery here: 130 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1057 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3608 MiB.
+
+== 2026-11-30T13:22 UTC, 583a4e35
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 9V45 96-Core Processor, cache size 1024 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1120 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3729 MiB.
+
+== 2026-11-29T11:47 UTC, 583a4e35
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 9V74 80-Core Processor, cache size 1024 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1091 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3717 MiB.
+
+== 2026-11-28T11:36 UTC, b76be01b
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 7763 64-Core Processor, cache size 512 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1079 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3605 MiB.
+
+== 2026-11-27T12:01 UTC, b76be01b
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 7763 64-Core Processor, cache size 512 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1085 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3719 MiB.
+
+== 2026-11-26T12:14 UTC, b76be01b
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 9V74 80-Core Processor, cache size 1024 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1132 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3672 MiB.
+
+== 2026-11-25T12:38 UTC, b76be01b
+Autobahn: 481/517 passing, 36 declined (UNIMPLEMENTED), 0 hard failures
+Autobahn: at or above the floor (481 >= 481), no hard failures.
+Host CPU: AMD EPYC 7763 64-Core Processor, cache size 512 KB. PyPy's own nursery here: 4 MiB; pinned to 4MB.
+wstest, part 12.4, attempt 1: PyPy nursery 4 MiB, peak resident 1135 MiB.
+wstest, part main, attempt 1: PyPy nursery 4 MiB, peak resident 3616 MiB.
+

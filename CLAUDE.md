@@ -254,7 +254,7 @@ like. **h2spec 146/146** and
 **Autobahn 481/517** (full RFC 6455 + permessage-deflate) are no longer "as last
 run": `.github/workflows/nightly.yml` re-measures both every night — Autobahn
 with a caveat, since now and then it dies rather than reporting a result (4 of
-34 nights up to 2026-09-18, five times since against at least 53 green
+34 nights up to 2026-09-18, five times since against at least 62 green
 nights; all were kernel OOM kills in section 12: in 12.4.6 on 2026-10-10, in
 12.4.4 on 2026-11-20, on 2026-11-21 in 12.4.3 and, in the repeat three minutes
 later on the same runner, in 12.4.4, on 2026-11-22, with 12.4 split off,
@@ -274,8 +274,11 @@ on which the runaway happens: all three nights with a second attempt lost it
 too, and without 12.4 it came in 12.3. The pin arrived after 2026-11-23.
 Its first night, 2026-11-24, was clean, but on an AMD EPYC 7763 with a
 `cache size` of 512 KB, where PyPy picks 4 MiB anyway. There wstest peaked
-at 3 605 MiB in `main` and 1 072 MiB in `12.4`. Whether the pin holds on an
-Intel runner is still open),
+at 3 605 MiB in `main` and 1 072 MiB in `12.4`. The pin holds on Intel too.
+Three nights up to 2026-12-04 ran on Intel Xeons, whose `cache size` is their
+L3, 260 MB and 480 MB. Unpinned, PyPy would have picked 130 and 240 MiB there,
+and with 240 MiB wstest had passed 8 GiB locally. Pinned, all three were clean,
+with wstest at 3 576 – 3 782 MiB in `main`, as on AMD),
 which is written up in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) (alongside a
 **`against-hermod-master`** job — named as in the DNS/NTS conformance repos,
 which grew the same thing independently — that runs the gate's own build and

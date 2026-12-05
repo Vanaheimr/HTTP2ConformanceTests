@@ -258,7 +258,10 @@ green. Of two more found while hunting, one was a test's as well
 in a client handshake, once in 241 runs and in none of 122 515 handshakes
 of a repro. `ConnectionError_FramesStillComing` gave up during setup, on a
 Schannel handshake that took up to 15.7 s under load; since Hermod#400 the
-setup waits 30 s. The rest are open. See the entries of that day in
+setup waits 30 s. The TLS 1.2 silent-client test measured that slowness
+from the other side: its stopwatch started after the client's handshake,
+the server's preface timer before. Since Hermod#404 the test fires that
+timer itself. The `HttpClient` 8 s timeouts are open. See the entries of that day in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

@@ -6692,6 +6692,72 @@ It needs a change of its own: the server's timers held on a
   itself
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — Advance the pin to 4676762e: the TLS 1.2 silent-client test measured from the wrong moment
+
+Hermod `f5d8c88b` → `4676762e`, Styx unchanged. Two first-parent commits:
+
+- Hermod#401, tests of WebSocket over HTTP/3;
+- Hermod#404, below.
+
+Nothing under `HTTP2/` changed.
+
+**`TLSCipherSuiteTests.TLS12Handshake_Rejected_SilentClient_ClosedAfterPrefaceTimeout`
+failed because of the test.** It failed once in the four runs of the 855
+that verified Hermod#400, in the entry before this one. The test expects
+the server to close a rejected TLS 1.2 connection after its preface
+timeout, 1.5 s there. It saw the close 0.31 s after its stopwatch started,
+against at least 1.2 s.
+
+- The server starts that timer when its own side of the handshake
+  completes.
+- The stopwatch started only when `AuthenticateAsClientAsync` returned on
+  the client's side.
+- Under load, more than a second lay in between: the Schannel slowness of
+  the entry before this one, seen from the other side.
+
+The server was right.
+
+Hermod#404 (`371a1cad`) runs the server's preface timer on a
+`HeldTimeouts` clock, as Hermod#385 did for `TimeoutHardeningTests`, and
+the test checks three things:
+
+- **Not earlier.** A second after the GOAWAY the connection is still open.
+  The old fixed grace period of 250 ms would fail this. A slow server
+  cannot fail it, only let a close too early go unseen.
+- **The configured timeout.** The server waits on a timer of the
+  configured length.
+- **Not never.** Once the test fires that timer, the server closes, and
+  nothing follows the GOAWAY.
+
+The test's budget rose from 10 s to 30 s. `HeldTimeouts` moved out of
+`TimeoutHardeningTests` into a file of its own, unchanged, so that both
+fixtures use it. The server is unchanged. Measured before the merge, at
+73 – 100 % CPU load:
+
+| | result |
+|---|---|
+| `TLSCipherSuiteTests` + `TimeoutHardeningTests` | 10 runs of 10 green |
+| the 855 | 4 runs of 4 green |
+| mutation: a fixed 250 ms in place of the preface timeout | fails: "the server closed before its preface timeout was up" |
+| mutation: the preface timer on the system clock, not the `TimeProvider` | fails: "a timer of the preface timeout's length" |
+
+The neighbouring `TLS12Handshake_Rejected_LatePreface_StillReceivesGoAway`
+has the same weakness, but far smaller. It runs on the default preface
+timeout of 10 s and waits 1 s after its handshake. It would fail only if
+the two ends of the handshake lay more than 9 s apart, which was never
+seen. It is left as it is.
+
+**Still open:** the `HttpClient` 8 s timeouts.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 6 runs of 6; `Hermod.Tests.HTTP2` (the gate's
+  filter): 850/850
+- `run-tests.sh`: 49/49, and h2spec: 146/146 over h2 and h2c, at the pin
+  itself
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

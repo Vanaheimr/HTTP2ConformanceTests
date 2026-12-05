@@ -246,7 +246,12 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
 
 **Verification:** **855/855** NUnit tests and **49/49** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
-Debian 13 — all gated per push by `.github/workflows/ci.yml`. The
+Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
+2026-12-04 HermodTests runs its fixtures in parallel, and since then some
+HTTP/2 tests that stage a race or wait on the wall clock fail now and then
+under load: 4 runs of 10 of the 855 on 2026-12-05, each time a different
+test, all of them tests. See the entry of that day in
+[`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records
 what each turned out to be, because none of the three was what it first looked

@@ -6405,6 +6405,67 @@ runners of 2026-11-22 and 11-23 have not come up since.
 
 That makes at least 62 green nights since 2026-09-18 against five red.
 
+## 2026-12-05 — Advance the pins to bf13b5ea / e1b3feee: the fixtures run in parallel, and some HTTP/2 tests do not stand it yet
+
+Hermod `7cf4950e` → `bf13b5ea`, 34 first-parent commits; Styx `6dc4bb30` →
+`e1b3feee`. **Nothing under `Hermod/HTTP2/` changed.** What reaches this repo:
+
+- **HermodTests runs its fixtures in parallel** (`66057e02`,
+  `[assembly: Parallelizable(ParallelScope.Fixtures)]`). Fixtures that use
+  process-wide state opt out with `[NonParallelizable]`; among the HTTP/2
+  tests, the eight that subscribe to the stack's `EventSource` and
+  `DiagnosticListener` telemetry.
+- Builds treat warnings as errors (`beb6ab3e`), Styx manages its package
+  versions centrally, `System.Diagnostics.PerformanceCounter` is gone,
+  NUnit3TestAdapter 6.4.0, coverlet.collector 10.1.1.
+- A client that comes over IPv4 to a listener on `[::]` is its IPv4 address,
+  not `::ffff:a.b.c.d` (`64119220`), in the shared accept path.
+- Hermod#385 (below).
+
+No NuGet package of the solution is outdated after the bump, and none has a
+known vulnerability.
+
+**Parallel fixtures made `TimeoutHardeningTests` fail, and Hermod#385 fixed
+it.** At `271cb978`, one of its tests failed in 5 of 21 runs of the 855: two
+whose own TLS handshake outlasted the server's two seconds, two whose server
+handshake timer had not fired after four, one aborted while it sent its
+SETTINGS. The timeouts were the wall clock's, 1 – 2 s with 2 s of margin.
+`[NonParallelizable]` alone was not enough: with it, a fourth test of the
+fixture failed in the first run, under the load of other processes on the
+machine. Hermod#385 hands the server a clock that holds the timers of the
+four timeout lengths until the test fires them; each length is distinct, so a
+held timer says which timeout it is. In 21 runs the fixture failed in none.
+Six mutations of the server, each alone, make it fail. It runs in about a
+second, where its waits alone took six.
+
+**Other HTTP/2 tests fail under parallel load, and are not fixed yet.** At
+`bf13b5ea`, 4 runs of 10 of the 855 had a failure, each time in another test.
+All of them are tests that stage a race by timing, or measure the wall clock:
+
+| test | runs | what it saw |
+|---|---|---|
+| `ServerTunnelDataAfterResetTests.TunnelWriteFailsAsAChunkArrives` | 2 of 10 | the window not charged for the chunk: "the reset came after the read loop's check" did not hold |
+| `ServerReadAfterResetTests.HandlerFailsAsAChunkArrives_ChunkDropped_ConnectionServesOn` | 1 of 10, 1 of 21 at `271cb978` | `ReceivedBodyLength` 0, expected 6, the same |
+| `ServerUnreadWindowAfterResetTests.HandlerFailsWithBodyUnread_AsAChunkArrives_WindowGivenBack` | 1 of 10 | 12 octets counted, expected 18, the same |
+| `ConnectionError_FramesStillComing_CloseIsNotAReset(TLS)` | 1 of 10 | the test's read was cancelled |
+| `TLSCipherSuiteTests.TLS12Handshake_Rejected_SilentClient_ClosedAfterPrefaceTimeout` | 2 of 21 at `271cb978` | the client's stopwatch saw the close after 0.5 ms and 0.65 s, expecting 1.2 s or more |
+| `HttpClient_Expect100Continue`, `HttpClient_Query` | 1 of 21 at `271cb978`, together | `HttpClient` gave up after 8 s waiting for its connection |
+
+None of these uses a process-wide seam, so `[NonParallelizable]` is not the
+obvious answer. The three `…AsAChunkArrives` tests share a pattern: each
+relies on the reset arriving between two steps of the read loop, and under
+load it arrives elsewhere. The machine was shared with other sessions running
+test suites of their own, and a run took 22 – 40 s.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 6 runs of 10, a failure in the other four, above;
+  `Hermod.Tests.HTTP2` (the gate's filter): 850/850
+- `run-tests.sh`: 49/49
+- h2spec: 146/146 over h2 and over h2c
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

@@ -1,0 +1,91 @@
+  the three chunks, counted on an open stream: the third passed the read loop's check before the reset
+Assert.That(stream.ReceivedBodyLength, Is.EqualTo(18))
+  Expected: 18
+  But was:  12
+
+
+=== DIAG trace ===
+     0,021 ms  T17   test sends SETTINGS 0 (9 octets)
+     1,635 ms  T8    server read called
+     1,647 ms  T8    server read 24, 24 in all
+     1,649 ms  T8    transport read returned 24
+     1,666 ms  T8    server read called
+     1,668 ms  T8    server read 9, 33 in all
+     1,669 ms  T8    transport read returned 9
+     1,678 ms  T8    server read called
+     2,414 ms  T8    test sends SETTINGS 0 (9 octets)
+     2,504 ms  T8    test sends HEADERS 1 (26 octets)
+     2,508 ms  T8    test sends DATA 1 (15 octets)
+     2,510 ms  T8    test sends DATA 1 (15 octets)
+     2,513 ms  T8    test sends PING 0 (17 octets)
+     2,537 ms  T8    server read 9, 42 in all
+     2,539 ms  T8    transport read returned 9
+     2,542 ms  T8    frame loop has SETTINGS 0
+     2,547 ms  T8    server read called
+     2,549 ms  T8    server read 9, 51 in all
+     2,550 ms  T8    transport read returned 9
+     2,551 ms  T8    server read called
+     2,553 ms  T8    server read 17, 68 in all
+     2,554 ms  T8    transport read returned 17
+     2,555 ms  T8    payload ReadExactAsync returned (HEADERS 1)
+     2,556 ms  T8    frame loop has HEADERS 1
+     2,588 ms  T8    server read called
+     2,590 ms  T8    server read 9, 77 in all
+     2,591 ms  T8    transport read returned 9
+     2,592 ms  T8    server read called
+     2,594 ms  T8    server read 6, 83 in all
+     2,595 ms  T8    transport read returned 6
+     2,596 ms  T8    payload ReadExactAsync returned (DATA 1)
+     2,598 ms  T8    frame loop has DATA 1
+     2,600 ms  T8    DATA state check: Open
+     2,602 ms  T8    recvLock taken (open branch)
+     2,606 ms  T8    server read called
+     2,607 ms  T8    server read 9, 92 in all
+     2,608 ms  T8    transport read returned 9
+     2,609 ms  T8    server read called
+     2,611 ms  T8    server read 6, 98 in all
+     2,611 ms  T8    transport read returned 6
+     2,613 ms  T8    payload ReadExactAsync returned (DATA 1)
+     2,614 ms  T8    frame loop has DATA 1
+     2,615 ms  T8    DATA state check: Open
+     2,616 ms  T8    recvLock taken (open branch)
+     2,617 ms  T8    server read called
+     2,619 ms  T8    server read 9, 107 in all
+     2,620 ms  T8    transport read returned 9
+     2,621 ms  T8    server read called
+     2,623 ms  T8    server read 8, 115 in all
+     2,624 ms  T8    transport read returned 8
+     2,625 ms  T8    payload ReadExactAsync returned (PING 0)
+     2,626 ms  T8    frame loop has PING 0
+     2,634 ms  T8    server read called
+     4,024 ms  T8    test sends PING 0 (17 octets)
+     4,144 ms  T8    server read 9, 124 in all
+     4,149 ms  T8    transport read returned 9
+     4,155 ms  T8    server read called
+     4,162 ms  T8    server read 8, 132 in all
+     4,181 ms  T8    transport read returned 8
+     4,188 ms  T8    payload ReadExactAsync returned (PING 0)
+     4,191 ms  T8    frame loop has PING 0
+     4,212 ms  T8    server read called
+    77,653 ms  T42   test sends DATA 1 (15 octets)
+    77,683 ms  T42   wait ended STALE: old reader T8 Background, WaitSleepJoin; read 132 of 147, completed on T8 Background, WaitSleepJoin; after 0,004 ms
+    77,684 ms  T42   ResetAfterStateCheck: resetting under the lock
+    87,012 ms  T35   server read 9, 141 in all
+    87,017 ms  T35   transport read returned 9
+    87,022 ms  T35   server read called
+    87,026 ms  T35   server read 6, 147 in all
+    87,027 ms  T35   transport read returned 6
+    87,030 ms  T35   payload ReadExactAsync returned (DATA 1)
+    87,033 ms  T35   frame loop has DATA 1
+    87,038 ms  T35   DATA state check: Closed
+    87,040 ms  T35   recvLock taken (closed branch)
+    87,046 ms  T35   server read called
+    96,900 ms  T42   test sends PING 0 (17 octets)
+    96,990 ms  T42   server read 9, 156 in all
+    96,996 ms  T42   transport read returned 9
+    97,009 ms  T42   server read called
+    97,013 ms  T42   server read 8, 164 in all
+    97,015 ms  T42   transport read returned 8
+    97,018 ms  T42   payload ReadExactAsync returned (PING 0)
+    97,022 ms  T42   frame loop has PING 0
+    97,053 ms  T42   server read called

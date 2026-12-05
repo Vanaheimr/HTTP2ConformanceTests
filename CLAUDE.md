@@ -250,8 +250,11 @@ Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
 2026-12-04 HermodTests runs its fixtures in parallel, and since then some
 HTTP/2 tests that stage a race or wait on the wall clock fail now and then
 under load: 4 runs of 10 of the 855 on 2026-12-05, each time a different
-test, all of them tests. See the entry of that day in
-[`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
+test, all of them tests. The three that stage a reset against the read loop
+were the test helper's, which ended its wait on a thread that was no longer
+the reader. Hermod#390 fixed it, and the pin `89300d10` gave 10 runs of 10
+green. The others, and two more found while hunting, are open. See the
+entries of that day in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records
 what each turned out to be, because none of the three was what it first looked

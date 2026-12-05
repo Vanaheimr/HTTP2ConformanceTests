@@ -6466,6 +6466,74 @@ test suites of their own, and a run took 22 – 40 s.
 - h2spec: 146/146 over h2 and over h2c
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — Advance the pin to 89300d10: the three `…AsAChunkArrives` flakes were the test helper's
+
+Hermod `bf13b5ea` → `89300d10`, Styx unchanged. Four first-parent commits:
+SPF identities in the SMTP server (Hermod#388), test fixes for HTTP/3
+(Hermod#389) and for Modbus, multicast DNS and HTTP/3 under parallel fixtures
+(Hermod#387), and Hermod#390, below. Nothing under `HTTP2/` changed.
+
+**The three `…AsAChunkArrives` tests of the entry before this one failed
+because of their helper's wait, not because of the server.** They stage a
+reset between the read loop's check of a stream's state and what it does with
+the frame. `PipedH2ServerConnection` holds the lock the read loop takes next,
+sends the frame, waits until the read loop's thread is seen blocked, and lets
+the reset happen. It took that thread to be the one that last *called* a read.
+That was the thread that had asked for the next frame header before the frame
+was sent, and it had since gone back to the pool. Since the fixtures run in
+parallel, there is a lot it can block in there. Seen blocked, it ended the
+wait before the read loop had reached the frame.
+
+The first attempt to show it failed. At lower load the stale thread never
+came up: in 101 waits the old condition first held on the right thread, and
+eight pairs of the old wait and the new were green on both sides. A trace of
+the read path then caught it. Three suite runs were kept going side by side
+with the old wait, and every wait noted whether it had ended on the thread
+that read the frame. In run A-17,
+`ChunkPastTheCheckWhenResetGivesBack_WindowGivenBackAtOnce` failed: 12 octets
+counted, expected 18. In its trace:
+
+- Thread T8 had called the header read 73 ms earlier and was seen blocked 4 µs
+  after the DATA frame was sent. The server had read 132 of 147 octets.
+- The reset was made at once.
+- The frame was read 9 ms later, on T35, and the state check found the stream
+  `Closed`.
+
+Of 408 waits with the old condition, 3 ended on a stale thread. One of them
+failed, and the other two passed by luck. The trace and the counts are in
+[`docs/evidence/2026-12-05-stale-reader/`](evidence/2026-12-05-stale-reader/).
+
+Hermod#390 (`c91395f6`) changes the wait. The piped transport counts the
+octets sent and read, and notes the thread each read completed on, which is
+the thread the read loop goes on on. The wait now needs everything sent to
+be read, and that thread to block. The server is unchanged, and so are the
+tests' assertions. With the new wait, 640 waits in 80 runs failed none. 560
+of them could be timed against the DATA state check, and all ended after it,
+the closest 0.24 ms after. The other 80 are a test that stages its reset on a
+header block, where there was no trace point. The commit message and the PR
+say all 640; it is 560.
+
+**Still open:**
+
+- From the table of the entry before: `ConnectionError_FramesStillComing`,
+  the TLS 1.2 silent-client stopwatch, and the `HttpClient` 8 s timeouts.
+- Found during the hunt, once each in 49 runs:
+  - `TimeoutHardeningTests.ServerStillHealthy_AfterAbuse`: the client's
+    TLS handshake threw `ObjectDisposedException` on
+    `SafeFreeCredential_SECURITY`.
+  - `ServerHandlerFailureTests.OwnCancellation_BeforeTheHeaders_Answered500(True)`:
+    the stream was `HalfClosedRemote`, not `Closed`.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 10 runs of 10, where `bf13b5ea` had a failure in
+  4 of 10; `Hermod.Tests.HTTP2` (the gate's filter): 850/850
+- not run here: `run-tests.sh` and h2spec, because another session's HTTP/1.1
+  demo held :8443 and :8080; the CI gate runs `run-tests.sh` on both platforms.
+  Nothing under `HTTP2/` changed in the range.
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

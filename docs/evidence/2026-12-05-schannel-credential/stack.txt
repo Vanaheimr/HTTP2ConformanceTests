@@ -1,0 +1,17 @@
+HermodTests at bf13b5ea (with local trace points in the HTTP/2 read path, which touch no TLS), .NET 11.0.0, Windows 11, run B-5, test started 2026-12-05T17:09:33.84+01:00
+TimeoutHardeningTests.ServerStillHealthy_AfterAbuse
+
+System.ObjectDisposedException : Cannot access a disposed object.
+Object name: 'System.Net.Security.SafeFreeCredential_SECURITY'.
+  ObjectName: System.Net.Security.SafeFreeCredential_SECURITY
+
+   at System.Net.Security.SafeDeleteContext.MustRunInitializeSecurityContext(SafeFreeCredentials& inCredentials, Boolean isContextAbsent, Byte* targetName, ContextFlags inFlags, Endianness endianness, SecBufferDesc* inputBuffer, SafeDeleteContext outContext, SecBufferDesc& outputBuffer, ContextFlags& attributes, SafeFreeContextBuffer handleTemplate)
+   at System.Net.Security.SafeDeleteContext.InitializeSecurityContext(SafeFreeCredentials& inCredentials, SafeDeleteSslContext& refContext, String targetName, ContextFlags inFlags, Endianness endianness, InputSecurityBuffers& inSecBuffers, ProtocolToken& outToken, ContextFlags& outFlags)
+   at System.Net.Security.SslStreamPal.InitializeSecurityContext(SafeFreeCredentials& credentialsHandle, SafeDeleteSslContext& context, String targetName, ReadOnlySpan`1 inputBuffer, Int32& consumed, SslAuthenticationOptions sslAuthenticationOptions)
+   at System.Net.Security.TlsSession.HandshakeStepForSslStream(ReadOnlySpan`1 input, Int32& bytesConsumed)
+   at System.Net.Security.SslStream.TryNextMessageViaTlsSession(ReadOnlySpan`1 incomingBuffer, ProtocolToken& token, Int32& consumed)
+   at System.Net.Security.SslStream.NextMessage(ReadOnlySpan`1 incomingBuffer, Int32& consumed)
+   at System.Net.Security.SslStream.ForceAuthenticationAsync[TIOAdapter](Boolean receiveFirst, Byte[] reAuthenticationData, CancellationToken cancellationToken)
+   at org.GraphDefined.Vanaheimr.Hermod.Tests.HTTP2.H2Raw.ConnectTlsAsync(IPPort Port, String Host, Boolean Alpn, Nullable`1 Protocols, CancellationToken CancellationToken) in D:\Coding\Vanaheimr\HTTP2ConformanceTests\libs\Hermod\HermodTests\HTTP2\HTTP2TestSupport.cs:line 298
+   at org.GraphDefined.Vanaheimr.Hermod.Tests.HTTP2.TimeoutHardeningTests.ServerStillHealthy_AfterAbuse() in D:\Coding\Vanaheimr\HTTP2ConformanceTests\libs\Hermod\HermodTests\HTTP2\TimeoutHardeningTests.cs:line 287
+   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)

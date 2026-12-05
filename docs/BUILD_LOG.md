@@ -6534,6 +6534,80 @@ say all 640; it is 560.
   Nothing under `HTTP2/` changed in the range.
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — Advance the pin to 1f4ca972: one of the two flakes found while hunting was the test's, the other is in the runtime by every sign
+
+Hermod `89300d10` → `1f4ca972`, Styx unchanged. Three first-parent commits:
+
+- Hermod#391, the logger's disc writer;
+- Hermod#392, quoted angle brackets in the SMTP address parser;
+- Hermod#393, below.
+
+Nothing under `HTTP2/` changed, and neither the demo nor the harnesses use
+the logger or the parser.
+
+**`ServerHandlerFailureTests.OwnCancellation_BeforeTheHeaders_Answered500(True)`
+failed because of the test.** It failed once in the 49 runs of the hunt
+above, seeing the stream `HalfClosedRemote` where it expected `Closed`.
+The writer loop writes the DATA frame that carries END_STREAM, and ends the
+server's side of the stream only afterwards, in `CloseLocalIfNotReset`. The
+frame can be on the wire, and read by the test, before the writer loop gets
+there. The test asserted the state right after reading the frame.
+
+To show it, a 30 ms delay went in before that transition, locally. With it,
+exactly three tests failed, in 2 runs of 2 of the 855, all in that fixture:
+
+- `OwnCancellation_BeforeTheHeaders_Answered500`, both cases;
+- `CompleteResponse_ThenFailure_StreamClosed_NothingMoreSent(False)`.
+
+Hermod#393 (`9d207e39`) has these three wait for the stream to close, at
+most for the step timeout, and then assert as before. The server is
+unchanged. Measured before the merge:
+
+| | result |
+|---|---|
+| with the delay, the 855 | 2 runs of 2 green |
+| the transition removed (mutation) | the fixture fails, 6 tests of 17, the three with "Expected: Closed, But was: HalfClosedRemote" |
+| unchanged server, the fixture | 10 runs of 10 green |
+| unchanged server, the 855 | 6 runs of 6 green |
+
+**`TimeoutHardeningTests.ServerStillHealthy_AfterAbuse` failed in the
+runtime, by every sign, and could not be reproduced.** Its client handshake
+threw an `ObjectDisposedException` for `SafeFreeCredential_SECURITY`, the
+Schannel credential that .NET shares between clients in one process. The
+stack runs from `AuthenticateAsClientAsync` through .NET 11's new
+`TlsSession.HandshakeStepForSslStream`, with no frame of ours in between.
+
+It happened once in the 241 TRX files of the day. A repro ran 122 515 client
+handshakes on .NET 11.0.0 in seven patterns and found the credential disposed
+in none of them. The patterns: clean, aborted by the server, cancelled,
+refused by the client, and mTLS with one, many, and fresh client
+certificates.
+
+The source of the `main` branch on source.dot.net may release a cached
+credential twice on a cache hit. That is a reading of the .NET 12 source,
+not a finding about 11.0. The test is left as it is. If it comes back, the
+stack and the repro are in
+[`docs/evidence/2026-12-05-schannel-credential/`](evidence/2026-12-05-schannel-credential/),
+ready for a report to dotnet/runtime.
+
+**Still open, from the table of 2026-12-05 above:**
+
+- `ConnectionError_FramesStillComing`;
+- the TLS 1.2 silent-client stopwatch;
+- the `HttpClient` 8 s timeouts.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 6 runs of 6; `Hermod.Tests.HTTP2` (the gate's
+  filter): 850/850
+- `run-tests.sh`: 49/49, and h2spec: 146/146 over h2 and h2c. Both ran an
+  hour earlier, on `89300d10` with #393's change applied, which is the
+  `HTTP2/` and test code of this pin; at the pin itself another session's
+  HTTP/1.1 demo held :8443 and :8080. That run also covers what the entry
+  before this one left out.
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

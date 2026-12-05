@@ -1,0 +1,142 @@
+// Does a client handshake on .NET 11 / Schannel ever find the shared, cached
+// client credential disposed? Many concurrent client handshakes with the same
+// options (so the same SslSessionsCache entry) against one local TLS server;
+// in mode "abort" the server drops every third connection mid-handshake.
+//
+// usage: credrace <seconds> <concurrency> <mode: clean|abort|cancel>
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+var seconds     = args.Length > 0 ? int.Parse(args[0]) : 20;
+var concurrency = args.Length > 1 ? int.Parse(args[1]) : 32;
+var mode        = args.Length > 2 ? args[2] : "abort";
+
+using var key  = RSA.Create(2048);
+var req        = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+using var tmp  = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
+var cert       = X509CertificateLoader.LoadPkcs12(tmp.Export(X509ContentType.Pfx), null);
+
+// mode "certs": every other worker presents one of many distinct client
+// certificates, so the credential cache keeps growing and is shrunk.
+var clientCerts = mode is "certs" or "onecert"
+    ? Enumerable.Range(0, 400).Select(i => {
+          using var k = ECDsa.Create();
+          var r = new CertificateRequest($"CN=client{i}", k, HashAlgorithmName.SHA256);
+          r.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+          r.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.2")], false));
+          using var c = r.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
+          return X509CertificateLoader.LoadPkcs12(c.Export(X509ContentType.Pfx, "x"), "x", X509KeyStorageFlags.UserKeySet);
+      }).ToArray()
+    : [];
+long certIndex = 0;
+
+var listener = new TcpListener(IPAddress.Loopback, 0);
+listener.Start(1024);
+var port = ((IPEndPoint) listener.LocalEndpoint).Port;
+
+long accepted = 0;
+var cts = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+var serverCts = new CancellationTokenSource();
+
+_ = Task.Run(async () => {
+    while (!serverCts.IsCancellationRequested)
+    {
+        TcpClient tcp;
+        try { tcp = await listener.AcceptTcpClientAsync(serverCts.Token); } catch { break; }
+        var n = Interlocked.Increment(ref accepted);
+        _ = Task.Run(async () => {
+            using (tcp)
+            {
+                try
+                {
+                    if (mode == "abort" && n % 3 == 0)
+                    {
+                        // read the ClientHello, then drop the connection
+                        var buf = new byte[512];
+                        await tcp.GetStream().ReadAsync(buf);
+                        tcp.Client.LingerState = new LingerOption(true, 0);
+                        return;
+                    }
+                    using var ssl = new SslStream(tcp.GetStream(), false);
+                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions {
+                        ServerCertificate = cert,
+                        ClientCertificateRequired = mode is "certs" or "onecert" or "fresh",
+                        RemoteCertificateValidationCallback = (_, _, _, _) => true,
+                        ApplicationProtocols = [SslApplicationProtocol.Http2]
+                    });
+                    var b = new byte[1];
+                    await ssl.ReadAsync(b);
+                }
+                catch { }
+            }
+        });
+    }
+});
+
+long ok = 0, disposed = 0, other = 0;
+var otherKinds = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+string? firstDisposed = null;
+var sw = Stopwatch.StartNew();
+
+var workers = Enumerable.Range(0, concurrency).Select(w => Task.Run(async () => {
+    var i = 0;
+    while (!cts.IsCancellationRequested)
+    {
+        i++;
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(IPAddress.Loopback, port);
+            var refuse = mode == "refuse" && i % 3 == 0;
+            using var ssl = new SslStream(tcp.GetStream(), false, (_, _, _, _) => !refuse);
+            var opts = new SslClientAuthenticationOptions { TargetHost = "localhost", ApplicationProtocols = [SslApplicationProtocol.Http2] };
+            using var hcts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            X509Certificate2? fresh = null;
+            if (mode == "fresh" && w % 2 == 1)
+            {
+                using var k = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var r = new CertificateRequest($"CN=fresh{w}-{i}", k, HashAlgorithmName.SHA256);
+                r.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+                r.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.2")], false));
+                using var c = r.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+                fresh = X509CertificateLoader.LoadPkcs12(c.Export(X509ContentType.Pfx, "x"), "x", X509KeyStorageFlags.UserKeySet);
+                opts.ClientCertificates = [fresh];
+            }
+            using var freshDisposed = fresh;
+            if (mode == "certs" && w % 2 == 1)
+                opts.ClientCertificates = [clientCerts[Interlocked.Increment(ref certIndex) % clientCerts.Length]];
+            if (mode == "onecert" && w % 2 == 1)
+                opts.ClientCertificates = [clientCerts[0]];
+            if (mode == "cancel" && i % 3 == 0)
+                hcts.CancelAfter(TimeSpan.FromMilliseconds(1));
+            await ssl.AuthenticateAsClientAsync(opts, hcts.Token);
+            Interlocked.Increment(ref ok);
+        }
+        catch (ObjectDisposedException e)
+        {
+            if (Interlocked.Increment(ref disposed) == 1)
+                firstDisposed = e.ToString();
+        }
+        catch (Exception e)
+        {
+            Interlocked.Increment(ref other);
+            var inner = e;
+            while (inner.InnerException is not null) inner = inner.InnerException;
+            otherKinds.AddOrUpdate(e.GetType().Name + "/" + inner.GetType().Name + ": " + inner.Message.Split((char) 10)[0].Trim(), 1, (_, c) => c + 1);
+        }
+    }
+})).ToArray();
+
+await Task.WhenAll(workers);
+serverCts.Cancel();
+listener.Stop();
+
+Console.WriteLine($"{Environment.Version} mode={mode} c={concurrency} {sw.Elapsed.TotalSeconds:F0}s: ok={ok} disposed={disposed} other={other} [{string.Join(", ", otherKinds.Select(kv => kv.Key + "=" + kv.Value))}]");
+if (firstDisposed is not null)
+    Console.WriteLine(firstDisposed);

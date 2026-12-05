@@ -6837,6 +6837,53 @@ the end of its handshake. Hermod#405 does not cover it.
   after it, at 93 % CPU load, were 146/146 over both transports.
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — The one `ResourceExhausted`: a preface later than the server's 10 s, which Hermod#405 already allows for
+
+No pin change: Hermod stays at `f0525884`.
+
+**`GrpcInteropTests.RealGrpc_UnknownMethod_Unimplemented` saw
+`ResourceExhausted` once, after 17.9 s, where it expects `Unimplemented`.**
+The entry before this one left it unexplained. A probe now gives exactly
+that status. It holds back the client's preface for a fixed time after the
+TLS handshake, through `SocketsHttpHandler.PlaintextStreamFilter`.
+
+- **What happens:** our server answers a preface that has not come within
+  `HTTP2Timeouts.Preface` with `GOAWAY ENHANCE_YOUR_CALM`.
+  `Grpc.Net.Client` maps that code to `ResourceExhausted`, with the detail
+  "The HTTP/2 server closed the connection. HTTP/2 error code
+  'ENHANCE_YOUR_CALM' (0xb)".
+- **Held 2 s against a preface timeout of 1 s:** `ResourceExhausted`, for
+  an unknown method and for a known one alike.
+- **Held 12 s against the server's default of 10 s:** `ResourceExhausted`
+  after 15.1 s.
+- **Held 12 s against `TestH2Server`'s 30 s since Hermod#405:**
+  `Unimplemented` after 14.2 s, as the test expects.
+
+The timing fits: a handshake of about 8 s, then the server's 10 s, is the
+17.9 s seen. The gRPC tests before it in that run each took 2.2 – 3.6 s for
+a connection of their own.
+
+What is shown is a mechanism that gives exactly this status, and that it
+no longer bites. Nothing recorded the wire in that run, so that the
+client's preface was late there is an inference. Our server sends
+`ENHANCE_YOUR_CALM` on two other paths, neither likely for one unary call
+on a fresh connection:
+
+- a frame payload or a header block that takes too long;
+- floods.
+
+An earlier try, a preface timeout of 1 ms with an unchanged client, had
+passed. A client sends its preface with the end of its own handshake, so the
+preface is usually there before the server's timer is set. Only a client
+whose continuation after the handshake runs late leaves the server waiting.
+
+The probe and its results are in
+[`docs/evidence/2026-12-05-grpc-resource-exhausted/`](evidence/2026-12-05-grpc-resource-exhausted/).
+Nothing in Hermod changes.
+
+**Of the flakes of 2026-12-05, one is left:** the Schannel credential,
+which is in the runtime by every sign.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

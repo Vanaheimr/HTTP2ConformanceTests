@@ -265,7 +265,8 @@ timer itself. The `HttpClient` 8 s timeouts and a gRPC handshake closed
 after 14.4 s were the same slowness, against the tests' 8 s and the test
 server's 10 s; since Hermod#405 setting up a connection may take 30 s
 wherever that is not what a test is about. One `ResourceExhausted` of a
-gRPC test, after 17.9 s, is not explained. See the entries of that day in
+gRPC test, after 17.9 s, was a preface later than the server's 10 s, by
+every sign, which those 30 s allow for too. See the entries of that day in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

@@ -1,0 +1,60 @@
+        // Probe, put into GrpcInteropTests (HermodTests/HTTP2/GrpcInteropTests.cs) for
+        // the measurement and taken out again; it uses that fixture's Greeter,
+        // BufferedUnused, EncodeStr and DecodeStr. The client's preface goes out
+        // a fixed time after its TLS handshake: SocketsHttpHandler.PlaintextStreamFilter
+        // wraps the stream above TLS and holds back its first write.
+        //
+        // First run: Preface = 1 s on the server, the first write held 2 s.
+        // Second run, as below: the first write held 12 s, against the server's
+        // default timeouts (ServerDefault = true, a preface timeout of 10 s) and
+        // against TestH2Server's since Hermod#405 (Timeouts null, 30 s).
+        private sealed class DelayFirstWrite(Stream Inner, TimeSpan Delay) : Stream
+        {
+            private Int32 first;
+            public override Boolean CanRead  => Inner.CanRead;
+            public override Boolean CanSeek  => false;
+            public override Boolean CanWrite => Inner.CanWrite;
+            public override Int64 Length => throw new NotSupportedException();
+            public override Int64 Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() => Inner.Flush();
+            public override Task FlushAsync(CancellationToken ct) => Inner.FlushAsync(ct);
+            public override Int32 Read(Byte[] b, Int32 o, Int32 c) => Inner.Read(b, o, c);
+            public override ValueTask<Int32> ReadAsync(Memory<Byte> m, CancellationToken ct = default) => Inner.ReadAsync(m, ct);
+            public override Task<Int32> ReadAsync(Byte[] b, Int32 o, Int32 c, CancellationToken ct) => Inner.ReadAsync(b, o, c, ct);
+            public override Int64 Seek(Int64 o, SeekOrigin s) => throw new NotSupportedException();
+            public override void SetLength(Int64 v) => throw new NotSupportedException();
+            public override void Write(Byte[] b, Int32 o, Int32 c) { if (Interlocked.Exchange(ref first, 1) == 0) Thread.Sleep(Delay); Inner.Write(b, o, c); }
+            public override async ValueTask WriteAsync(ReadOnlyMemory<Byte> m, CancellationToken ct = default)
+            {
+                if (Interlocked.Exchange(ref first, 1) == 0) await Task.Delay(Delay, CancellationToken.None);
+                await Inner.WriteAsync(m, ct);
+            }
+            public override Task WriteAsync(Byte[] b, Int32 o, Int32 c, CancellationToken ct) => WriteAsync(b.AsMemory(o, c), ct).AsTask();
+            protected override void Dispose(Boolean d) { if (d) Inner.Dispose(); base.Dispose(d); }
+        }
+
+        [TestCase("Nope", true)]
+        [TestCase("Nope", false)]
+        public async Task Probe_LatePreface(String Name, Boolean ServerDefault)
+        {
+            await using var slow = await TestH2Server.StartAsync(BufferedUnused, StreamingHandler: Greeter,
+                                       Timeouts: ServerDefault ? new HTTP2Timeouts() : null);
+            var handler = new SocketsHttpHandler {
+                SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true },
+                PlaintextStreamFilter = (ctx, ct) => ValueTask.FromResult<Stream>(new DelayFirstWrite(ctx.PlaintextStream, TimeSpan.FromSeconds(12)))
+            };
+            using var channel = GrpcChannel.ForAddress($"https://localhost:{slow.Port}", new GrpcChannelOptions { HttpHandler = handler });
+            var invoker = channel.CreateCallInvoker();
+            var marsh   = Marshallers.Create<String>(EncodeStr, DecodeStr);
+            var method  = new Method<String, String>(MethodType.Unary, "helloworld.Greeter", Name, marsh, marsh);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var r = await invoker.AsyncUnaryCall(method, null, new CallOptions(), "x").ResponseAsync;
+                TestContext.Out.WriteLine($"PROBE {Name} serverDefault={ServerDefault}: OK '{r}' after {sw.Elapsed.TotalSeconds:F1} s");
+            }
+            catch (RpcException e)
+            {
+                TestContext.Out.WriteLine($"PROBE {Name} serverDefault={ServerDefault}: {e.StatusCode} after {sw.Elapsed.TotalSeconds:F1} s: {e.Status.Detail} | {e.Status.DebugException?.GetType().Name}: {e.Status.DebugException?.Message}");
+            }
+        }

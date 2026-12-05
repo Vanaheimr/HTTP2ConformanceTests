@@ -261,7 +261,11 @@ Schannel handshake that took up to 15.7 s under load; since Hermod#400 the
 setup waits 30 s. The TLS 1.2 silent-client test measured that slowness
 from the other side: its stopwatch started after the client's handshake,
 the server's preface timer before. Since Hermod#404 the test fires that
-timer itself. The `HttpClient` 8 s timeouts are open. See the entries of that day in
+timer itself. The `HttpClient` 8 s timeouts and a gRPC handshake closed
+after 14.4 s were the same slowness, against the tests' 8 s and the test
+server's 10 s; since Hermod#405 setting up a connection may take 30 s
+wherever that is not what a test is about. One `ResourceExhausted` of a
+gRPC test, after 17.9 s, is not explained. See the entries of that day in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

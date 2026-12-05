@@ -6758,6 +6758,85 @@ seen. It is left as it is.
   itself
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-05 — Advance the pin to f0525884: the `HttpClient` 8 s timeouts were the same slow handshakes, against two more short waits
+
+Hermod `4676762e` → `f0525884`, Styx unchanged. Three first-parent commits:
+
+- Hermod#402 and #403, ARC validation and outbound routing in SMTP;
+- Hermod#405, below.
+
+Nothing under `HTTP2/` changed.
+
+**The `HttpClient` 8 s timeouts were the Schannel slowness of the two
+entries before this one, against two more waits that were too short.**
+`HttpClient_Expect100Continue` and `HttpClient_Query` failed together
+once in 21 runs at `271cb978`, in the table of the first entry of the day.
+The runs made to time the TLS setups that evening added three more of
+the same kind:
+
+| test | what it saw |
+|---|---|
+| `HttpClient_Expect100Continue`, `HttpClient_Query`, `HttpClient_ServerStreamingResponse`, `HttpClient_StreamedRequestBody` | the `HttpClient.Timeout` of 8 s elapsed while it waited for `Task<Http2Connection>`, that is, for the connection |
+| `RealGrpc_Unary` | "The SSL connection could not be established" after 14.4 s |
+
+Two waits were too short:
+
+- The tests' `HttpClient` gave up after 8 s, and the connection was part
+  of that time.
+- The test server ran on the server's default timeouts, 10 s for the
+  handshake. A handshake timeout cut to 1 ms locally turned
+  `RealGrpc_Unary` into exactly that message.
+
+Hermod#405 (`11fab298`) adds `H2.SetupTimeout`, 30 s. It is how long setting
+up a connection may take wherever that is not what a test is about:
+
+- `H2.MakeHttpClient` and the Digest `HttpClient` of `AuthenticationTests`
+  use it as their timeout, in place of 8 s.
+- `TestH2Server` uses it for the server's handshake and preface timeouts
+  when a test passes no timeouts of its own. A test about them passes its
+  own and keeps them.
+- The TLS 1.2 silent-client test passes its own, and now takes it for the
+  handshake, beside its held preface timer.
+
+The server is unchanged. Measured before the merge:
+
+| | result |
+|---|---|
+| the server's handshake delayed 12 s locally, old test code | 4 of 4 tests fail, three with "HttpClient.Timeout of 8 seconds elapsing", `RealGrpc_Unary` with "The SSL connection could not be established", as in the wild |
+| the same delay, new test code | 4 of 4 pass |
+| no delay, the six fixtures concerned, CPU load 23 – 94 % | 10 runs of 10 green |
+| no delay, the 855 | 6 runs of 6 green |
+
+The runs without the delay show only that nothing broke. None of them
+needed more than 2.5 s for such a test, so the slow handshakes did not
+come up. The delayed runs show the fix.
+
+**Not explained: `RealGrpc_UnknownMethod_Unimplemented` once saw
+`ResourceExhausted`, after 17.9 s,** in the same evening's runs. gRPC maps
+that status from `ENHANCE_YOUR_CALM`. Our server sends that code when a
+preface, a frame's payload or a header block takes too long. A preface
+timeout cut to 1 ms did not reproduce it: the client's preface comes with
+the end of its handshake. Hermod#405 does not cover it.
+
+**Of the flakes of 2026-12-05, all are settled but two:**
+
+- the Schannel credential, which is in the runtime by every sign;
+- the one `ResourceExhausted` above.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 855/855 in 6 runs of 6; `Hermod.Tests.HTTP2` (the gate's
+  filter): 850/850
+- `run-tests.sh`: 49/49, at the pin itself
+- h2spec: 146/146 over h2 and h2c in three runs of four. In the first, the
+  TLS leg failed at its first test: "tls: DialWithDialer timed out". That
+  is h2spec's own timeout of 2 s per test, against the first TLS handshake
+  of a demo host just started on a busy machine. It is the same slowness
+  as above. No code the demo runs changed with this pin. The three runs
+  after it, at 93 % CPU load, were 146/146 over both transports.
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

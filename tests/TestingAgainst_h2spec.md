@@ -96,7 +96,7 @@ Both should print `146 tests, 146 passed, 0 skipped, 0 failed`.
 | `-S` | Also run the *strict* test cases. |
 | `-v` | Verbose: dump the frames exchanged (invaluable when a test fails). |
 | `--dryrun` | List every test case's title without running anything. |
-| `-o <sec>` | Per-test timeout (default 2 s). |
+| `-o <sec>` | Per-test timeout, the TLS dial included (default 2 s). `tests/h2spec.sh` passes 10 s; its `--timeout` changes that. |
 | `http2/6.5` | A positional *spec selector* — run only that section (here §6.5 SETTINGS). Also `generic`, `hpack`, `http2/5.1`, … |
 
 ```bash

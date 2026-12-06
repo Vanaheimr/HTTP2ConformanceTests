@@ -6884,6 +6884,39 @@ Nothing in Hermod changes.
 **Of the flakes of 2026-12-05, one is left:** the Schannel credential,
 which is in the runtime by every sign.
 
+## 2026-12-06 — h2spec waits 10 s per test, the TLS dial included
+
+No pin change.
+
+**One run of `tests/h2spec.sh` in four lost its whole TLS leg at the first
+test on 2026-12-05,** while the pin `f0525884` was verified: "tls:
+DialWithDialer timed out". That is h2spec's own per-test timeout, `-o`,
+2 s by default, and it bounds the TLS dial too.
+
+- The first TLS handshake of a demo host just started, on a machine whose
+  cores were all busy, took longer than 2 s. The test suites saw Schannel
+  handshakes of up to 15 s on that machine the same day.
+- The cleartext leg of the same run was 146/146.
+- The three runs after it, at 93 % CPU load, were 146/146 over both
+  transports.
+
+`tests/h2spec.sh` now passes `-o 10`. A new `--timeout <sec>` changes it,
+and `--timeout 2` is h2spec's own default. Measured:
+
+- **The probe.** A TCP proxy in front of the demo's :8443 holds the first
+  connection back 4 s. h2spec against it fails with `-o 2`, with that same
+  message, and passes with `-o 10`.
+- **No h2spec test passes by waiting the timeout out.** Four full runs,
+  alternating `--timeout 2` and `10`, took 2.06 / 2.33 / 2.84 / 2.54 s on
+  the TLS leg and 0.37 – 0.51 s on the cleartext leg, all 146/146. A test
+  that waited the timeout out would add 8 s.
+- A longer timeout therefore costs nothing while the server answers. It
+  only bounds how long a test that fails waits for an answer.
+
+The nightly runs the same script, so it gets the same timeout. The proxy and
+the figures are in
+[`docs/evidence/2026-12-06-h2spec-dial-timeout/`](evidence/2026-12-06-h2spec-dial-timeout/).
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

@@ -1,0 +1,38 @@
+# A TCP proxy 127.0.0.1:<listen> -> 127.0.0.1:<target> that holds back the
+# first connection for <delay> seconds before it forwards anything, as a
+# slow first TLS handshake would. Later connections pass straight through.
+import socket, sys, threading, time
+
+listen, target, delay = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+
+def pipe(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d:
+                break
+            b.sendall(d)
+    except OSError:
+        pass
+    finally:
+        for s in (a, b):
+            try: s.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+
+def handle(c, first):
+    if first:
+        time.sleep(delay)
+    u = socket.create_connection(('127.0.0.1', target))
+    threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+    threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(('127.0.0.1', listen))
+srv.listen(64)
+print('ready', flush=True)
+n = 0
+while True:
+    c, _ = srv.accept()
+    threading.Thread(target=handle, args=(c, n == 0), daemon=True).start()
+    n += 1

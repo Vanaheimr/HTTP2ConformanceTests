@@ -25,6 +25,7 @@
 #   tests/h2spec.sh --transport cleartext  # only the h2c  listener :8080
 #   tests/h2spec.sh --h2spec ~/bin/h2spec  # explicit binary path
 #   tests/h2spec.sh --no-build --spec "http2/6.5"   # skip build, one section
+#   tests/h2spec.sh --timeout 2              # h2spec's own per-test default
 #
 set -euo pipefail
 
@@ -36,6 +37,17 @@ set -euo pipefail
 # with --spec must still report at least one test. Raise this when h2spec
 # grows; 146 is what 2.6.0 runs.
 min_tests=146
+
+# h2spec's per-test timeout, in seconds (its -o; its own default is 2). It
+# bounds every wait of a test, the TLS dial included. On 2026-12-05 one run
+# of four lost its whole TLS leg at the first test, "tls: DialWithDialer
+# timed out": the first TLS handshake of a demo host just started on a
+# machine whose cores were all busy took longer than 2 s. The test suites
+# saw Schannel handshakes of up to 15 s on that machine the same day. No
+# h2spec test passes by waiting the timeout out, so a longer one costs
+# nothing while the server answers; it only bounds how long a test that
+# fails waits for an answer.
+timeout=10
 
 transport="both"
 h2spec="h2spec"
@@ -51,6 +63,7 @@ while [ $# -gt 0 ]; do
         --path)      path="$2";      shift 2 ;;
         --spec)      spec="$2";      shift 2 ;;
         --strict)    strict="-S";    shift ;;
+        --timeout)   timeout="$2";   shift 2 ;;
         --no-build)  nobuild=1;      shift ;;
         -h|--help)   grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
@@ -139,8 +152,8 @@ done
 [ "$ready" -eq 1 ] || { echo "Demo host did not start listening on port $wait_port" >&2; exit 1; }
 echo "Demo host up (pid $demo_pid)"
 
-# Let the freshly-started host JIT-warm before h2spec fires: h2spec's per-test
-# timeout defaults to 2 s, and a cold .NET process's first request can trip it.
+# Let the freshly-started host JIT-warm before h2spec fires: a cold .NET
+# process's first request is slow. The per-test timeout above is the other half.
 sleep 1
 
 failed=0
@@ -152,7 +165,7 @@ run_h2spec() {  # $1 = extra args describing the transport
     # under pipefail a failing h2spec would otherwise end the script right here.
     set +e
     # shellcheck disable=SC2086
-    "$h2spec" "$@" -P "$path" $strict $spec 2>&1 | tee "$h2spec_out"
+    "$h2spec" "$@" -P "$path" -o "$timeout" $strict $spec 2>&1 | tee "$h2spec_out"
     rc=${PIPESTATUS[0]}
     set -e
 

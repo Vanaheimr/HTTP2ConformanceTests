@@ -16,6 +16,10 @@ This is a learning/reference implementation in the spirit of the Vanaheimr
 Hermod protocol stacks (SMTP, IMAP, HTTP/2, DHCP, NTS-KE, TCP, ... hand-rolled
 in C#).
 
+[`AGENTS.md`](AGENTS.md) is the short version of this file, for whoever works
+here: where things are, the commands, the rules. A rule that changes here
+changes there too.
+
 This file (CLAUDE.md) holds the **working notes for this repo** plus a
 **concern-level map of the stack under test** (the Architecture tables below),
 a current-state summary, and the conventions. The stack's own reader-facing
@@ -277,8 +281,9 @@ timeout that fired as its read ended threw on the thread pool, which ends the
 process. Hermod fixed it on 2026-12-22 (`f3d14f6f`), and the pin has it since
 `69df81a0`. On 2026-12-29, at `001a3237`, 1 run of 6 failed on
 `HandlersThatOutliveTheirStreams_AreBounded`, and that is the test's: it read
-its count of started handlers before the last one had started. See the entries
-of those days in
+its count of started handlers before the last one had started. Since
+Hermod#564 it waits for them, and the pin `e150cf93` gave 6 runs of 6. See the
+entries of those days in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

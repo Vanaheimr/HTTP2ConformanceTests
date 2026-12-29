@@ -7072,6 +7072,27 @@ one for Hermod, and not in this pin.
 - Hermod's own CI at `001a3237`: green
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-29 — Advance the pin to e150cf93: the test that counted too early waits now; AGENTS.md
+
+Hermod `001a3237` → `e150cf93`, 7 commits, merges included. The one for this
+repository is #564: `HandlersThatOutliveTheirStreams_AreBounded` waits until its
+200 handlers have started before it counts them (see the entry before this one).
+The others touch the HTTP/1.x server, `HTTPExtAPI`, and TLS for QUIC. Nothing
+changed under `Hermod/HTTP2/`.
+
+`AGENTS.md` is new: where things are, how to build and test, and the rules, in
+the form HTTP1ConformanceTests has it. The reasons and the figures stay in
+`CLAUDE.md`.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 872/872 in 6 runs of 6, two at a time, on a machine other
+  sessions kept busy; `Hermod.Tests.HTTP2` (the gate's filter): 866/866
+- `run-tests.sh`: 55/55; h2spec: 146/146 over h2 and h2c
+- Hermod's own CI at `e150cf93`: green
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

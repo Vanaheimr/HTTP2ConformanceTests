@@ -87,7 +87,7 @@ harness suite (builds, starts the demo host, drives every scenario) with:
 tests/run-tests.sh          # Linux, macOS, WSL — and Windows under Git Bash
 ```
 
-Current status: **49/49 harness runs pass on Windows and on Linux**, and both
+Current status: **55/55 harness runs pass on Windows and on Linux**, and both
 are gated per push. Getting there took closing three scenarios that used to
 differ between the platforms — a real server bug (a rejected trailer block
 desynced the connection's HPACK table), two priority scenarios that asserted
@@ -205,7 +205,7 @@ interop reference peers, and the RFC list — is documented next to the code in
 ## Status & roadmap
 
 The stack is HTTP/2 feature-complete and verified end-to-end — **872 NUnit
-tests** + **49 live-host harness runs** + **h2spec 146/146** + **Autobahn
+tests** + **55 live-host harness runs** + **h2spec 146/146** + **Autobahn
 481/517**. The first two run per push on Windows and Debian 13
 ([`ci.yml`](.github/workflows/ci.yml)), the latter two nightly
 ([`nightly.yml`](.github/workflows/nightly.yml)), which is also where the h2spec

@@ -6995,6 +6995,51 @@ and a new one is still to be measured.
 - Hermod's own CI at `69df81a0`: green on Windows, Debian 13 and macOS
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-29 — MadeYouReset as a harness scenario
+
+`h2attack madeyoureset` drives CVE-2025-8671 against the running demo host. So
+far only Hermod's unit tests covered it, over an in-memory pipe; this goes
+through TLS and a socket, on both platforms, on every push. Six runs more:
+**55**.
+
+Five of them are the attack, one for each frame that makes our server reset the
+stream of a completed request. Each opens a `/slow` request, which holds its
+stream open for 2 s, sends the frame, and does so 30 times:
+
+| case | frame | reset with |
+|---|---|---|
+| `zero-windowupdate` | `WINDOW_UPDATE` of 0 | `PROTOCOL_ERROR` |
+| `window-overflow` | `WINDOW_UPDATE` past 2^31-1 | `FLOW_CONTROL_ERROR` |
+| `data-after-end` | `DATA` after `END_STREAM` | `STREAM_CLOSED` |
+| `priority-length` | `PRIORITY` of 4 bytes | `FRAME_SIZE_ERROR` |
+| `priority-self` | `PRIORITY` depending on itself | `PROTOCOL_ERROR` |
+
+Such a run passes if every reset carries that code and the connection ends with
+`ENHANCE_YOUR_CALM`. The client sends no `RST_STREAM` of its own, so the resets
+counted are the server's. It takes 19 of them: with the baseline request, that
+makes the 20 streams from which on the server looks at the ratio.
+
+The sixth, `few-errors`, is the control. Of 40 requests every fourth is such an
+error: 30 must be served, 10 reset, and the connection must go on.
+
+**Tried against servers that are wrong**, as a scenario that cannot fail proves
+nothing:
+
+| demo host built with | the five attacks | `few-errors` |
+|---|---|---|
+| Hermod `69df81a0`, the pin | pass | pass |
+| Hermod `499ab033`, before #553 | all five fail, 30 of 30 reset and no GOAWAY | pass |
+| the pin, its reset ratio set to 0 | pass | fails, `ENHANCE_YOUR_CALM` after 5 errors |
+
+**Not covered here: the bound on running handlers**, twice
+`MAX_CONCURRENT_STREAMS`. It takes a handler that ignores its token, and the
+demo host has none. Hermod's `HandlersThatOutliveTheirStreams_AreBounded` covers
+it.
+
+Verified: `run-tests.sh` 55/55 on Windows; the six cases in 3 rounds of 3 on
+Debian 13 under WSL. The whole suite runs there in the push gate. Test code
+only, the pin is unchanged.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

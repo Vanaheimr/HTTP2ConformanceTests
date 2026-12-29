@@ -38,7 +38,7 @@ pass/fail summary. Flags:
 - `--no-build` — skip the build step (assumes a current build).
 - `--filter <substr>` — only run harnesses whose label/project matches.
 
-Current status: **49/49 harness runs pass on both platforms** (each self-reports
+Current status: **55/55 harness runs pass on both platforms** (each self-reports
 its own check count — e.g. h2semantics 66/66, plus the h2attack / h2connect /
 h2priority raw-frame scenarios), and CI gates on both.
 
@@ -78,7 +78,7 @@ Autobahn), and the diagnostic tools (h2raw, h2test, autobahn-server).
 | Harness | Kind | Covers |
 |---|---|---|
 | `h2semantics`      | demo-driven    | RFC 9110 GET/HEAD/OPTIONS, conditional, Range (single + multi `multipart/byteranges`), negotiation (59 checks) |
-| `h2attack`         | demo-driven    | flood / malformed / trailers / idle-stream / rapid-reset / exhaustion / header-limit |
+| `h2attack`         | demo-driven    | flood / malformed / trailers / idle-stream / rapid-reset / MadeYouReset / exhaustion / header-limit |
 | `h2connect`        | demo-driven    | plain + extended CONNECT, WebSocket framing, malformed CONNECT |
 | `h2priority`       | demo-driven    | server-side RFC 9218 scheduling: urgency ordering, PRIORITY_UPDATE |
 | `autobahn-server`  | server         | RFC 6455 WebSocket echo server (HTTP/1.1 Upgrade) for the Autobahn TestSuite — not a pass/fail harness, see below |

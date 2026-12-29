@@ -60,7 +60,7 @@ self-signed cert generated at startup.
 
 **Tests:** most coverage is the **872 NUnit tests** in
 `libs/Hermod/HermodTests/HTTP2/` — run `dotnet test HTTP2.slnx --filter
-"FullyQualifiedName~Tests.HTTP2"`. The remaining **49** live-host harness runs
+"FullyQualifiedName~Tests.HTTP2"`. The remaining **55** live-host harness runs
 (demo-driven raw-frame scenarios) run via `tests/run-tests.sh`; conformance via
 `tests/h2spec.sh` (146/146 over h2 + h2c) and `tests/autobahn.sh` (481/517 —
 the 36 are RFC-required declines, see the floor in that script).
@@ -249,7 +249,7 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   RFC 6265bis has a user agent read them (`HTTPCookie`). A cookie jar that
   stores and sends them remains open — see the task list.
 
-**Verification:** **872/872** NUnit tests and **49/49** harness runs on *both*
+**Verification:** **872/872** NUnit tests and **55/55** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
 Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
 2026-12-04 HermodTests runs its fixtures in parallel, and since then some

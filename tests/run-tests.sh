@@ -16,7 +16,7 @@
 # talk to the running Demo host on https://localhost:8443. They print per-check
 # marks but exit 0 regardless, so their output is scanned for the marks to
 # decide pass/fail: at least one pass mark and no failure mark. Each is invoked
-# once per scenario (mode [+ sub-case]), 49 runs in total.
+# once per scenario (mode [+ sub-case]), 55 runs in total.
 #
 # (The formerly self-contained harnesses now live as NUnit tests in Hermod's
 #  HermodTests/HTTP2/ -- see tests/README.md.)
@@ -214,6 +214,9 @@ run_harness "h2semantics" "h2semantics" exitcode
 section "Attack / hardening scenarios (h2attack)"
 for m in contcount contbytes ping settings rapidreset streamid-exhaustion outbound-headerlimit headerlist-431; do
     run_harness "h2attack $m" "h2attack" nocross "$m"
+done
+for c in zero-windowupdate window-overflow data-after-end priority-length priority-self few-errors; do
+    run_harness "h2attack madeyoureset $c" "h2attack" nocross madeyoureset "$c"
 done
 for c in missingpath missingmethod missingscheme empty-path uppercase connection \
          te-bad te-ok pseudo-after-regular unknown-pseudo duplicate-pseudo; do

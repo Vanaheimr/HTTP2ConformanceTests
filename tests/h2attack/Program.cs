@@ -49,6 +49,16 @@ using org.GraphDefined.Vanaheimr.Hermod.HTTP2;
 //              ignored per RFC 9113 Section 6.9)
 //   rapidreset - CVE-2023-44487: open+RST_STREAM a stream repeatedly, never
 //     completing one -> GOAWAY/ENHANCE_YOUR_CALM once the reset ratio trips.
+//   madeyoureset <case> - CVE-2025-8671: open a /slow request, then send a frame
+//     on its stream that is a stream error, so that the SERVER resets it while
+//     its handler runs. The client sends no RST_STREAM of its own. Each reset
+//     must carry the error code of its offence, and the connection must end with
+//     GOAWAY/ENHANCE_YOUR_CALM, as for rapidreset.
+//     cases: zero-windowupdate (PROTOCOL_ERROR), window-overflow
+//              (FLOW_CONTROL_ERROR), data-after-end (STREAM_CLOSED),
+//              priority-length (FRAME_SIZE_ERROR), priority-self (PROTOCOL_ERROR),
+//            few-errors: the control. One request in four is such an error; it is
+//              reset, the others get 200, and the connection goes on.
 //   streamid-exhaustion - jump a stream ID to the margin below 2^31-1 ->
 //     still accepted; the NEXT new stream past the margin -> proactive
 //     GOAWAY/NO_ERROR + RST_STREAM/REFUSED_STREAM, connection stays alive.
@@ -61,7 +71,7 @@ using org.GraphDefined.Vanaheimr.Hermod.HTTP2;
 //     the connection stays usable for a following request.
 //
 // Every mode judged by the GOAWAY that ends it (the four floods, rapidreset,
-// idle even-stream) first sends an ordinary request on stream 1, which must get
+// madeyoureset, idle even-stream) first sends an ordinary request on stream 1, which must get
 // :status 200, and attacks from stream 3 on. A GOAWAY alone proves nothing: a
 // server that answered every client with GOAWAY at once would pass all of them
 // without mitigating anything. The dead-target audit of 2026-10-29 built that
@@ -179,6 +189,10 @@ HTTP2Frame RawCont(uint sid, byte[] block, bool endHeaders) => new() {
 HTTP2Frame RawData(uint sid, byte[] data, bool endStream) => new() {
     Type = HTTP2FrameType.DATA, StreamId = sid,
     Flags = endStream ? HTTP2FrameFlags.END_STREAM : HTTP2FrameFlags.NONE, Payload = data
+};
+
+HTTP2Frame RawPriority(uint sid, byte[] payload) => new() {
+    Type = HTTP2FrameType.PRIORITY, StreamId = sid, Payload = payload
 };
 
 async Task<string> OpenAndWait(uint sid, string path)
@@ -492,6 +506,108 @@ switch (mode)
             await Send(HTTP2Frame.CreateRstStream(sid, HTTP2ErrorCode.CANCEL));
         }
         break;
+
+    case "madeyoureset":
+    {
+        var testCase = args.Length > 1 ? args[1] : "zero-windowupdate";
+
+        // What a client may send on the stream of a request it has completed to
+        // have the server reset it, and the code of that reset.
+        (HTTP2Frame Frame, HTTP2ErrorCode Code) Offence(uint sid) => testCase switch
+        {
+            "zero-windowupdate" or
+            "few-errors"        => (HTTP2Frame.CreateWindowUpdate(sid, 0),          HTTP2ErrorCode.PROTOCOL_ERROR),
+            "window-overflow"   => (HTTP2Frame.CreateWindowUpdate(sid, 0x7FFFFFFF), HTTP2ErrorCode.FLOW_CONTROL_ERROR),
+            "data-after-end"    => (RawData(sid, [1], endStream: false),            HTTP2ErrorCode.STREAM_CLOSED),
+            "priority-length"   => (RawPriority(sid, new byte[4]),                  HTTP2ErrorCode.FRAME_SIZE_ERROR),
+            "priority-self"     => (RawPriority(sid, [0, 0, (byte) (sid >> 8), (byte) sid, 16]),
+                                                                                    HTTP2ErrorCode.PROTOCOL_ERROR),
+            _                   => throw new ArgumentException($"unknown madeyoureset case '{testCase}'")
+        };
+
+        // /slow answers after 2 s, so its stream is still open when the offence
+        // arrives: on a stream that had finished, there is nothing left to reset.
+        async Task OpenAndOffend(uint sid)
+        {
+            await Send(new HTTP2Frame {
+                Type = HTTP2FrameType.HEADERS, StreamId = sid,
+                Flags = HTTP2FrameFlags.END_HEADERS | HTTP2FrameFlags.END_STREAM, Payload = Req("/slow")
+            });
+            await Send(Offence(sid).Frame);
+        }
+
+        if (!await Baseline()) return;
+
+        if (testCase == "few-errors")
+        {
+            // Twice the 20 streams from which on the server looks at the ratio.
+            const int requests = 40;
+            var served = 0;
+            var reset  = 0;
+
+            try
+            {
+                for (var i = 0; i < requests; i++)
+                {
+                    var sid = (uint) (2 * i + 3);
+                    if (i % 4 == 3)
+                    {
+                        await OpenAndOffend(sid);
+                        if (await RstFor(sid).Task.WaitAsync(TimeSpan.FromSeconds(5)) == Offence(sid).Code)
+                            reset++;
+                    }
+                    else if (await OpenAndWait(sid, "/") == "200")
+                        served++;
+                }
+            }
+            catch (TimeoutException)
+            {
+                Console.WriteLine($"[attack] ✗ FAIL: no answer to a request within 5 s, after {served} served and {reset} reset" +
+                                  (goaway.Task.IsCompletedSuccessfully ? $" (GOAWAY {goaway.Task.Result})" : ""));
+                return;
+            }
+
+            Console.WriteLine($"[attack] {requests} requests, every fourth a stream error -> {served} served, {reset} reset  " +
+                              (served == 30 && reset == 10 ? "✓" : "✗ FAIL: expected 30 and 10"));
+
+            // Had the last of them been one too many, the GOAWAY would come before
+            // this answer.
+            var last = OpenAndWait(2 * requests + 3, "/");
+            await Task.WhenAny(last, goaway.Task);
+            var goesOn = last.IsCompletedSuccessfully && last.Result == "200" && !goaway.Task.IsCompleted;
+            Console.WriteLine("[attack] connection goes on after them  " +
+                              (goesOn ? "✓ PASS" : "✗ FAIL: no answer to one more request, or a GOAWAY"));
+            return;
+        }
+
+        // As many as rapidreset sends: the server must not take longer to act
+        // when it is the one that resets.
+        const int attempts = 30;
+        for (var i = 0; i < attempts; i++)
+            await OpenAndOffend((uint) (2 * i + 3));
+
+        // Judged below by the GOAWAY. What came before it shows how it was
+        // earned: by the server's own resets, each for the offence meant here.
+        await Task.WhenAny(goaway.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+
+        HTTP2ErrorCode[] resets;
+        lock (rstStreams)
+            resets = [.. rstStreams.Values.Where(tcs => tcs.Task.IsCompletedSuccessfully).Select(tcs => tcs.Task.Result)];
+
+        var expected = Offence(3).Code;
+        Console.WriteLine($"[attack] madeyoureset '{testCase}': the server reset {resets.Length} of {attempts} streams, " +
+                          $"with {string.Join(", ", resets.Distinct())}  " +
+                          (resets.Length > 0 && resets.All(code => code == expected) ? "✓" : $"✗ FAIL: expected {expected}"));
+
+        // Not a second wait below: we never acknowledge the server's SETTINGS,
+        // and past 10 s its GOAWAY for that would stand in for this verdict.
+        if (!goaway.Task.IsCompleted)
+        {
+            Console.WriteLine("[attack] ✗ FAIL: no GOAWAY within 5 s (resets not counted)");
+            return;
+        }
+        break;
+    }
 
     case "streamid-exhaustion":
     {

@@ -64,8 +64,9 @@ jobs:
         if: runner.os == 'Linux'
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata
 
-      # The HTTP/2 stack lives in the Hermod submodule, Styx below that —
-      # without a recursive checkout nothing here compiles at all.
+      # The HTTP/2 stack lives in the Hermod submodule, and what it is built on
+      # (Styx, MetrologicalCBOR.NET, TOTP.NET) in three more beside it — without
+      # them nothing here compiles at all.
       - uses: actions/checkout@v7
         with:
           submodules: recursive

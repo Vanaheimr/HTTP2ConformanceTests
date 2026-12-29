@@ -18,7 +18,7 @@ everything hand-rolled). Hermod is pulled in here as a git submodule under
   [Autobahn TestSuite](https://github.com/crossbario/autobahn-testsuite) (**481/517**,
   the other 36 declined rather than failed — see [Test](#test)).
 
-The bulk of the coverage — **619 NUnit unit + integration tests** — lives with
+The bulk of the coverage — **872 NUnit unit + integration tests** — lives with
 the stack in Hermod (`HermodTests/HTTP2/`); see the [Test](#test) section.
 
 📖 **The stack's own reference** — the API, the RFC-compliance matrix, the
@@ -41,9 +41,9 @@ six foreign clients against our server, including headless Chrome, Edge and
 ## Get the sources
 
 The hand-rolled HTTP/2 stack lives in the Vanaheimr **Hermod** library, which —
-together with **Styx** — is pulled in as a git submodule under `libs/`. Clone
-**with submodules**, otherwise `libs/Hermod` and `libs/Styx` are empty and
-nothing builds:
+together with **Styx**, **MetrologicalCBOR.NET** and **TOTP.NET**, which it
+depends on — is pulled in as a git submodule under `libs/`. Clone **with
+submodules**, otherwise the folders under `libs/` are empty and nothing builds:
 
 ```bash
 git clone --recurse-submodules https://github.com/Vanaheimr/HTTP2ConformanceTests.git
@@ -66,7 +66,7 @@ HTTP/2 — "h2c" — with prior knowledge, no TLS).
 
 ## Test
 
-Most of the coverage is **619 NUnit tests** under
+Most of the coverage is **872 NUnit tests** under
 [`libs/Hermod/HermodTests/HTTP2/`](libs/Hermod/HermodTests/HTTP2) — the
 HPACK/Huffman codec and stream state machine, plus the full in-process
 integration matrix (streaming bodies + trailers, RFC 9111 caching, auth/mTLS,
@@ -172,9 +172,11 @@ HTTP2ConformanceTests/               solution HTTP2.slnx (at the repo root)
 │   │   │   ├── Client/              HTTP2ClientConnection + HTTP2Client + caching client + pool
 │   │   │   ├── WebSocket/           RFC 6455 + RFC 7692 framing over IHTTP2Tunnel
 │   │   │   └── Auth/                RFC 9110 §11 framework + Basic/Bearer/Digest/Token schemes
-│   │   └── HermodTests/HTTP2/       the 619 NUnit tests + shared fixtures (H2, TestH2Server,
+│   │   └── HermodTests/HTTP2/       the 872 NUnit tests + shared fixtures (H2, TestH2Server,
 │   │                                H2Raw, MockH2Server, KestrelH2Server)
-│   └── Styx/                        ← git submodule (Vanaheimr Styx — Hermod's dependency)
+│   ├── Styx/                        ← git submodule (Vanaheimr Styx — Hermod's dependency)
+│   ├── MetrologicalCBOR.NET/        ← git submodule (Styx's dependency)
+│   └── TOTP.NET/                    ← git submodule (Hermod's dependency)
 ├── Demo/                            runnable demo host (→ Hermod, Styx) + example handlers
 ├── tests/                          demo-driven raw-frame harnesses + h2spec/Autobahn drivers + h2interop + h2bench
 ├── tools/                          browser-interop.ps1 (headless Chrome/Edge), h2load.sh (concurrency)
@@ -202,7 +204,7 @@ interop reference peers, and the RFC list — is documented next to the code in
 
 ## Status & roadmap
 
-The stack is HTTP/2 feature-complete and verified end-to-end — **619 NUnit
+The stack is HTTP/2 feature-complete and verified end-to-end — **872 NUnit
 tests** + **49 live-host harness runs** + **h2spec 146/146** + **Autobahn
 481/517**. The first two run per push on Windows and Debian 13
 ([`ci.yml`](.github/workflows/ci.yml)), the latter two nightly
@@ -213,7 +215,7 @@ The split between the two is deliberate. The push gate builds against the
 **pinned** Hermod commit, so a red run always means *this* change broke
 something; the nightly adds an **`against-hermod-master`** job that builds the
 same tests against
-Hermod and Styx as they are right now, which answers the question the gate
+Hermod and its dependencies as they are right now, which answers the question the gate
 cannot — whether the pin is still safe to advance. The stack's own reference
 lives in
 [`libs/Hermod/Hermod/HTTP2/README.md`](libs/Hermod/Hermod/HTTP2/README.md);
@@ -226,4 +228,4 @@ current-state summary (the agent/working-notes file).
 
 Apache License 2.0 — © 2010-2026 GraphDefined GmbH. The full text is in
 [`LICENSE`](LICENSE), and every source file carries the standard Apache-2.0
-header. The Hermod and Styx submodules are likewise Apache-2.0.
+header. The submodules under `libs/` are likewise Apache-2.0.

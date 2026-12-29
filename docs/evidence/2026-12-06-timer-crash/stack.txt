@@ -1,0 +1,24 @@
+  Passed OurClient_ResponseTrailers [4 ms]
+Unhandled exception. System.ObjectDisposedException: The CancellationTokenSource has been disposed.
+   at System.Threading.CancellationTokenSource.Cancel()
+   at org.GraphDefined.Vanaheimr.Hermod.HTTP2.HTTP2Connection.<>c.<ReadExactAsync>b__45_0(Object state) in /__w/HTTP2ConformanceTests/HTTP2ConformanceTests/libs/Hermod/Hermod/HTTP2/Server/HTTP2Connection.cs:line 616
+   at org.GraphDefined.Vanaheimr.Hermod.Tests.HTTP2.HeldTimeouts.HeldTimer.<Fire>b__7_0(Object _) in /__w/HTTP2ConformanceTests/HTTP2ConformanceTests/libs/Hermod/HermodTests/HTTP2/HeldTimeouts.cs:line 142
+   at System.Threading.ThreadPoolWorkQueue.Dispatch()
+   at System.Threading.PortableThreadPool.WorkerThread.WorkerDoWork(PortableThreadPool threadPoolInstance)
+   at System.Threading.PortableThreadPool.WorkerThread.WorkerThreadStart()
+   at System.Threading.Thread.StartCallback(Thread* pThread)
+The active test run was aborted. Reason: Test host process crashed : Process path: /usr/share/dotnet/dotnet
+Unhandled exception. System.ObjectDisposedException: The CancellationTokenSource has been disposed.
+   at System.Threading.CancellationTokenSource.Cancel()
+   at org.GraphDefined.Vanaheimr.Hermod.HTTP2.HTTP2Connection.<>c.<ReadExactAsync>b__45_0(Object state) in /__w/HTTP2ConformanceTests/HTTP2ConformanceTests/libs/Hermod/Hermod/HTTP2/Server/HTTP2Connection.cs:line 616
+   at org.GraphDefined.Vanaheimr.Hermod.Tests.HTTP2.HeldTimeouts.HeldTimer.<Fire>b__7_0(Object _) in /__w/HTTP2ConformanceTests/HTTP2ConformanceTests/libs/Hermod/HermodTests/HTTP2/HeldTimeouts.cs:line 142
+   at System.Threading.ThreadPoolWorkQueue.Dispatch()
+   at System.Threading.PortableThreadPool.WorkerThread.WorkerDoWork(PortableThreadPool threadPoolInstance)
+   at System.Threading.PortableThreadPool.WorkerThread.WorkerThreadStart()
+   at System.Threading.Thread.StartCallback(Thread* pThread)
+
+
+Test Run Aborted.
+Total tests: Unknown
+     Passed: 706
+ Total time: 8.7167 Seconds

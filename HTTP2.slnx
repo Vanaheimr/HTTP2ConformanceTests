@@ -2,8 +2,10 @@
   <Folder Name="/Dependencies/">
     <Project Path="libs/Hermod/Hermod/Hermod.csproj" />
     <Project Path="libs/Hermod/HermodTests/HermodTests.csproj" />
+    <Project Path="libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
     <Project Path="libs/Styx/Styx/Styx.csproj" />
     <Project Path="libs/Styx/StyxTests/StyxTests.csproj" />
+    <Project Path="libs/TOTP.NET/TOTP/TOTP.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/h2attack/h2attack.csproj" />

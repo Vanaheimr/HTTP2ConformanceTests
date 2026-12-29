@@ -1,0 +1,70 @@
+using System.Buffers.Binary;
+using System.Net.Sockets;
+using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.HTTP2;
+
+// N requests on one connection, each made to be reset at once:
+//   rst  - the client's own RST_STREAM (Rapid Reset, the control)
+//   wu0  - a WINDOW_UPDATE of 0, a stream error the SERVER resets (MadeYouReset)
+//   none - no reset: MAX_CONCURRENT_STREAMS must refuse what is over 100
+const int N = 5000;
+
+foreach (var mode in new[] { "none", "rst", "wu0" })
+foreach (var obeys in new[] { true, false })
+{
+    int started = 0, running = 0, peak = 0;
+    var gate = new object();
+    var probe = new TcpListener(System.Net.IPAddress.Loopback, 0); probe.Start();
+    var port = ((System.Net.IPEndPoint) probe.LocalEndpoint).Port; probe.Stop();
+
+    var server = new HTTP2Server(System.Net.IPAddress.Loopback, IPPort.Parse((ushort) port), null,
+        async (id, h, b, ct) => {
+            lock (gate) { started++; running++; peak = Math.Max(peak, running); }
+            try { await Task.Delay(2000, obeys ? ct : CancellationToken.None); } catch (OperationCanceledException) { }
+            finally { lock (gate) running--; }
+            return (new List<(string, string)> { (":status", "200") }, null);
+        }, Cleartext: true);
+    using var cts = new CancellationTokenSource();
+    _ = server.RunAsync(cts.Token);
+    await Task.Delay(300);
+
+    using var tcp = new TcpClient(); await tcp.ConnectAsync("127.0.0.1", port);
+    var s = tcp.GetStream();
+    await s.WriteAsync("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"u8.ToArray());
+    await s.WriteAsync(Frame(4, 0, 0, []));
+    await s.WriteAsync(Frame(4, 1, 0, []));
+
+    int rsts = 0; string goaway = "none";
+    var reader = Task.Run(async () => {
+        var hd = new byte[9];
+        try {
+            while (true) {
+                await s.ReadExactlyAsync(hd);
+                var pl = new byte[(hd[0] << 16) | (hd[1] << 8) | hd[2]];
+                await s.ReadExactlyAsync(pl);
+                if (hd[3] == 3) rsts++;
+                if (hd[3] == 7) goaway = $"code {BinaryPrimitives.ReadUInt32BigEndian(pl.AsSpan(4))} '{System.Text.Encoding.UTF8.GetString(pl.AsSpan(8))}'";
+            }
+        } catch { }
+    });
+
+    byte[] hpack = [0x82, 0x86, 0x84, 0x41, 9, .. "localhost"u8];   // GET http / :authority localhost
+    int sent = 0;
+    try {
+        for (uint i = 0; i < N; i++) {
+            var id = 2 * i + 1;
+            byte[] f = [.. Frame(1, 0x5, id, hpack),
+                        .. mode == "rst" ? Frame(3, 0, id, [0, 0, 0, 8]) : mode == "wu0" ? Frame(8, 0, id, [0, 0, 0, 0]) : []];
+            await s.WriteAsync(f); sent++;
+        }
+    } catch { }
+    await Task.Delay(1500);
+    Console.WriteLine($"{mode,-4} handler {(obeys ? "obeys the token" : "ignores the token")}: sent {sent}, handlers started {started}, peak at once {peak}, RST_STREAM received {rsts}, GOAWAY {goaway}");
+    cts.Cancel(); tcp.Dispose(); try { await reader; } catch { }
+}
+
+static byte[] Frame(byte type, byte flags, uint id, byte[] payload) {
+    var f = new byte[9 + payload.Length];
+    f[0] = (byte) (payload.Length >> 16); f[1] = (byte) (payload.Length >> 8); f[2] = (byte) payload.Length; f[3] = type; f[4] = flags;
+    BinaryPrimitives.WriteUInt32BigEndian(f.AsSpan(5), id); payload.CopyTo(f, 9); return f;
+}

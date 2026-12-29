@@ -6917,6 +6917,84 @@ The nightly runs the same script, so it gets the same timeout. The proxy and
 the figures are in
 [`docs/evidence/2026-12-06-h2spec-dial-timeout/`](evidence/2026-12-06-h2spec-dial-timeout/).
 
+## 2026-12-29 — Advance the pin to 69df81a0: MadeYouReset, a timer that ended the process, and two new submodules
+
+Hermod `f0525884` → `69df81a0`, 248 commits; Styx `e1b3feee` → `912fe0bb`,
+23 commits. New beside them: MetrologicalCBOR.NET `02d0f14` and TOTP.NET
+`e22aef5`.
+
+**Two new submodules, because nothing builds without them.** Styx refers to
+MetrologicalCBOR.NET since 2026-12-16 and Hermod to TOTP.NET since 2026-12-28,
+both as a project in a sibling folder. Here that is `libs/`. The nightly's
+`against-hermod-master` advances the submodules this repository has and cannot
+add one, so it was red on both platforms in each of the 13 nights from
+2026-12-17 to 2026-12-29. It was the only job that failed in them: h2spec,
+Autobahn and `h2interop` were green. The job now lists every submodule it
+advanced, not only Hermod and Styx.
+
+What changed under `Hermod/HTTP2/`:
+
+| Hermod | |
+|---|---|
+| `27d18521` (#553) | MadeYouReset, below |
+| `f3d14f6f` | the timer, below |
+| `bbaa72a4` | a GOAWAY sent beside the frame loop reaches the peer |
+| `0ab15a5b` | a request that ends with its HEADERS is ended before its streaming handler starts |
+| `2d1224a6`, `a5f627f2`, `26818160` | ACME's tls-alpn-01, the DNS server and TOTP, where they touch HTTP/2 |
+
+**MadeYouReset (CVE-2025-8671) worked against our server.** A client can make
+the server reset a stream, for example with a `WINDOW_UPDATE` of 0 on it. The
+stream then no longer counts against `MAX_CONCURRENT_STREAMS`, but its handler
+runs on. The guard against Rapid Reset counted only the `RST_STREAM`s the
+client sent itself. A probe with 5000 such requests on one connection, at a
+limit of 100 streams, had 5000 handlers running at once. Since Hermod#553:
+
+- a reset the client provoked counts like one it sent;
+- at most twice `MAX_CONCURRENT_STREAMS` handlers run at once, and a request
+  beyond that is refused;
+- the same probe starts 20 handlers, then the connection ends with
+  `ENHANCE_YOUR_CALM`.
+
+Two defects in how requests were refused came up with it, and are fixed there
+too. The header block of a refused request was not decoded, which left the two
+HPACK tables different. And the refused stream stayed idle, so that a body
+following it was a connection error. The probe and its figures are in
+[`docs/evidence/2026-12-29-made-you-reset/`](evidence/2026-12-29-made-you-reset/).
+
+**A server timer could end the whole process.** The push gate of `776c980`
+failed on Debian on 2026-12-06: the test host died after 706 tests, on an
+`ObjectDisposedException` on the thread pool. A read's timeout cancelled a
+`CancellationTokenSource` that had been disposed as the read ended. The
+callback was the server's own, so a server in production had the same window,
+only a small one. Hermod `f3d14f6f` fixed it on 2026-12-22. I had not looked at
+that gate after the push. The stack is in
+[`docs/evidence/2026-12-06-timer-crash/`](evidence/2026-12-06-timer-crash/).
+
+**Not explained: `headerlist-431` failed once** on 2026-12-29, at Hermod
+`499ab033`, before #553. The connection was aborted at the client's first
+write after the TLS handshake. 15 repeats passed.
+
+**Hermod's own CI hung on macOS for the merge of #553, and not in HTTP/2, by
+every sign.** All parallel tests had finished, the new ones among them, and
+nothing more was reported until the time limit of 45 minutes. In the green run
+of the next merge, the next test to report is an SSH latency test,
+`SshChannelShapeLatencyTests`, which takes 52 s there. The log does not name
+the test that hung. This repository has no macOS leg.
+
+**The h2bench figures are out of date.** Hermod and Styx build with
+`runtime-async=on` since 2026-12-14. The baseline of 2026-11-19 predates that,
+and a new one is still to be measured.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release; a fresh clone with
+  its submodules builds too
+- `Tests.HTTP2`: 872/872 in 6 runs of 6; `Hermod.Tests.HTTP2` (the gate's
+  filter): 866/866
+- `run-tests.sh`: 49/49; h2spec: 146/146 over h2 and h2c
+- Hermod's own CI at `69df81a0`: green on Windows, Debian 13 and macOS
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

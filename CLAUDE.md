@@ -9,7 +9,7 @@ direction-neutral framing, HPACK, stream layer, settings, HTTP semantics —,
 `Server`, `Client` and `WebSocket`). This repo adds the `Demo/` host,
 the `tests/` live-host raw-frame harnesses, the `h2bench` benchmark, and the
 h2spec/Autobahn drivers; the
-855 NUnit unit + integration tests live with the stack in Hermod
+872 NUnit unit + integration tests live with the stack in Hermod
 (`HermodTests/HTTP2/`).
 
 This is a learning/reference implementation in the spirit of the Vanaheimr
@@ -30,7 +30,10 @@ The HTTP/2 stack lives in the **Hermod** submodule (`libs/Hermod/Hermod/HTTP2/`,
 split into `Core`/`Server`/`Client`/`WebSocket`); this repo wraps it with
 the runnable `Demo`, the remaining live-host harnesses under `tests/`, and the
 root-level solution `HTTP2.slnx` (which also pulls `Hermod`/`Styx` +
-`HermodTests`/`StyxTests` as dependencies). Clone **with submodules**
+`HermodTests`/`StyxTests` as dependencies). Since 2026-12-29 two more
+submodules sit beside them, because the build expects them there:
+`MetrologicalCBOR.NET`, which Styx is built on, and `TOTP.NET`, which Hermod is
+built on. Clone **with submodules**
 (`git clone --recurse-submodules …`, or `git submodule update --init --recursive`
 after the fact) — otherwise `libs/` is empty and nothing builds.
 
@@ -55,7 +58,7 @@ falls back to HTTP/1.1 — use a curl with nghttp2, or .NET's `HttpClient`.
 Target framework is `net11.0` (since 2026-11-19, with Hermod and Styx). Uses a
 self-signed cert generated at startup.
 
-**Tests:** most coverage is the **855 NUnit tests** in
+**Tests:** most coverage is the **872 NUnit tests** in
 `libs/Hermod/HermodTests/HTTP2/` — run `dotnet test HTTP2.slnx --filter
 "FullyQualifiedName~Tests.HTTP2"`. The remaining **49** live-host harness runs
 (demo-driven raw-frame scenarios) run via `tests/run-tests.sh`; conformance via
@@ -181,6 +184,8 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   stream layer + state machine, flow control (batched WINDOW_UPDATE, 1 MiB
   windows, consumption-driven backpressure), and the priority-aware multiplexed
   writer (RFC 9218). Full abuse hardening: Rapid Reset (CVE-2023-44487),
+  MadeYouReset (CVE-2025-8671, since Hermod#553: resets the peer provokes count
+  too, and at most twice `MAX_CONCURRENT_STREAMS` handlers run at once),
   CONTINUATION-flood (CVE-2024-27316), PING/SETTINGS floods, stream-ID exhaustion,
   in/outbound `MAX_HEADER_LIST_SIZE` on both roles (shared accounting in
   `HTTP2HeaderList`), and Slowloris/idle/handshake/SETTINGS-ACK
@@ -244,7 +249,7 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   RFC 6265bis has a user agent read them (`HTTPCookie`). A cookie jar that
   stores and sends them remains open — see the task list.
 
-**Verification:** **855/855** NUnit tests and **49/49** harness runs on *both*
+**Verification:** **872/872** NUnit tests and **49/49** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
 Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
 2026-12-04 HermodTests runs its fixtures in parallel, and since then some
@@ -266,7 +271,11 @@ after 14.4 s were the same slowness, against the tests' 8 s and the test
 server's 10 s; since Hermod#405 setting up a connection may take 30 s
 wherever that is not what a test is about. One `ResourceExhausted` of a
 gRPC test, after 17.9 s, was a preface later than the server's 10 s, by
-every sign, which those 30 s allow for too. See the entries of that day in
+every sign, which those 30 s allow for too. The gate of
+`776c980` then died on Debian on 2026-12-06, and that one was the server's: a
+timeout that fired as its read ended threw on the thread pool, which ends the
+process. Hermod fixed it on 2026-12-22 (`f3d14f6f`), and the pin has it since
+`69df81a0`. See the entries of those days in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records
@@ -390,7 +399,9 @@ had noticed either:
   turned up a defect: `python3` on Windows was the Store stub, so it ended
   without a verdict (fixed). **Docker Desktop itself is still unverified.**
 
-**Performance** is measured by `tests/h2bench`. Figures re-baselined
+**Performance** is measured by `tests/h2bench`. **The figures below predate
+Hermod's switch to `runtime-async=on` (2026-12-14) and have not been measured
+again yet.** Figures re-baselined
 **2026-11-19** at pin `4b8be28a`, **.NET 11.0.0**, 16 logical cores, client and
 server in one process (so every number covers both roles plus TLS and loopback).
 **Ten full default runs, reported as median (range).** Each run was paired with a

@@ -247,7 +247,8 @@ jobs:
   # Named to match the sibling conformance repositories, which grew the same job
   # independently: DNSConformanceTests and NTSConformanceTests both carry an
   # `against-<library>-master`. Same concept, same place in the workflow, so it
-  # should read the same across the three. Styx is advanced along with Hermod.
+  # should read the same across the three. The other submodules, all of which
+  # Hermod is built on, are advanced along with it.
   against-hermod-master:
     # "Is the pin still safe to advance?" — the one question ci.yml structurally
     # cannot answer, because it tests the pinned submodule commit by design.
@@ -261,7 +262,7 @@ jobs:
     # URL/URIScheme/HTTPMethod refactoring broke tests/h2bench here, and nothing
     # reported it: the pin had not moved, so the gate kept testing the old code
     # and stayed green for weeks. This job is that missing signal — same build
-    # and same tests as the gate, but against Hermod and Styx as they are NOW.
+    # and same tests as the gate, but against all submodules as they are NOW.
     #
     # Green: the pin can be advanced whenever convenient. Red: upstream broke us,
     # and we find out the next morning rather than at the next bump.
@@ -289,8 +290,12 @@ jobs:
       # .gitmodules, so --remote follows each submodule's default branch.
       #
       # The commit ids are printed and summarised because they are what makes a
-      # red run actionable: the gate's pin plus these two ids bound exactly which
+      # red run actionable: the gate's pins plus these ids bound exactly which
       # upstream commits could be responsible.
+      #
+      # What this step cannot do is add a submodule. When Styx and Hermod moved
+      # code into MetrologicalCBOR.NET and TOTP.NET in December 2026, this job was
+      # red every night until those two became submodules here as well.
       - name: Advance the submodules to their masters
         shell: bash
         run: |
@@ -303,15 +308,14 @@ jobs:
           # --recursive reaching paths not known up front.
           git config --global --add safe.directory '*'
           git submodule update --remote --recursive
-          hermod=$(git -C libs/Hermod rev-parse HEAD)
-          styx=$(git -C libs/Styx   rev-parse HEAD)
-          echo "Hermod -> $hermod"
-          echo "Styx   -> $styx"
           {
             echo '## Against Hermod master — ${{ matrix.leg }}'
             echo
-            echo "Hermod \`${hermod:0:12}\` · Styx \`${styx:0:12}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+            for module in libs/*/; do
+              [ -e "$module/.git" ] || continue
+              echo "- $(basename "$module") \`$(git -C "$module" rev-parse HEAD)\`"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-dotnet@v6
         with:

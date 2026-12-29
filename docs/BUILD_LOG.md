@@ -7040,6 +7040,38 @@ Verified: `run-tests.sh` 55/55 on Windows; the six cases in 3 rounds of 3 on
 Debian 13 under WSL. The whole suite runs there in the push gate. Test code
 only, the pin is unchanged.
 
+## 2026-12-29 — Advance the pin to 001a3237: nothing new for HTTP/2, and a test that counts too early
+
+Hermod `69df81a0` → `001a3237`, 17 commits; MetrologicalCBOR.NET `02d0f14` →
+`9ba4418`, one. Styx and TOTP.NET have nothing new. The pin moves now so that
+the h2bench baseline still to be measured is one of the current state.
+
+Under `Hermod/HTTP2/` only the README changed (#555). The rest is QUIC, HTTP/3
+and WebTransport, and two commits in the shared `HTTP/`. `927ceb79` there saves
+allocations per HTTP/1.x message, and looks a status code up in a table instead
+of by reflection. The HTTP/2 stack uses neither `HTTPStatusCode` nor
+`QueryString`.
+
+**One run of six failed, on a test of #553, and it is the test's.**
+`HandlersThatOutliveTheirStreams_AreBounded` expected 200 handlers and counted
+199, with the machine at full load from other test runs. The server counts a
+handler before its task runs; the test's own count follows once it does. The
+next request was refused, rightly, before the 200th handler had got a thread.
+Repeated 1000 times in a copy that notes what it sees, the test read 199 twice,
+and 200 a second later both times. With a server that starts its 200th handler
+300 ms late it fails always, and passes once it waits for the count. With a
+server that has no bound, the test that waits still fails, at 300. The fix is
+one for Hermod, and not in this pin.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 872/872 in 5 runs of 6, the sixth 871 as above;
+  `Hermod.Tests.HTTP2` (the gate's filter): 866/866
+- `run-tests.sh`: 55/55; h2spec: 146/146 over h2 and h2c
+- Hermod's own CI at `001a3237`: green
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

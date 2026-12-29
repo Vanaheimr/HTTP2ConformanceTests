@@ -275,7 +275,10 @@ every sign, which those 30 s allow for too. The gate of
 `776c980` then died on Debian on 2026-12-06, and that one was the server's: a
 timeout that fired as its read ended threw on the thread pool, which ends the
 process. Hermod fixed it on 2026-12-22 (`f3d14f6f`), and the pin has it since
-`69df81a0`. See the entries of those days in
+`69df81a0`. On 2026-12-29, at `001a3237`, 1 run of 6 failed on
+`HandlersThatOutliveTheirStreams_AreBounded`, and that is the test's: it read
+its count of started handlers before the last one had started. See the entries
+of those days in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

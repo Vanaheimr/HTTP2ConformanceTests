@@ -7093,6 +7093,66 @@ the form HTTP1ConformanceTests has it. The reasons and the figures stay in
 - Hermod's own CI at `e150cf93`: green
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-30 — h2bench after runtime-async: no throughput change established, a little less allocation
+
+Hermod, Styx, MetrologicalCBOR.NET and TOTP.NET are compiled with
+`runtime-async=on` since 2026-12-14, and the h2bench baseline was older than
+that. Three builds, all Release, all on .NET 11.0.1:
+
+- `base`: this repository at `8e7386a`, Hermod `4b8be28a`, the baseline's pin
+- `off`: at `72f3285`, Hermod `e150cf93`, with `runtime-async=on` taken out of
+  every project file
+- `on`: at `72f3285` as it is
+
+`off` and `on` have the same source. In `on`, 1 529 methods of Hermod.dll are
+runtime-async and 59 state machines are left; in `off` there are 1 588 state
+machines and no runtime-async method.
+
+**The machine was never quiet, and that took three attempts.** The first two
+counted a round only if at most 3 cores were busy in between. In 14 hours the
+first got no round, only 31 single runs. The second got 3 blocks of 23 before the
+machine restarted. The third fixed its rules before it had a result: twelve
+blocks per scenario, in a block the three builds back to back, the order through
+all six permutations twice, a start only with at most 6 cores busy, and every
+finished block counts. All 72 blocks finished without a failure. Other work took
+2.7 – 13.7 cores per block, 5.9 – 8.3 in the median.
+
+Ratios within a block: the median, the 3rd lowest and the 3rd highest of twelve
+(a 96 % interval for the median), and in how many blocks it was higher.
+
+| | `off` → `on`: runtime async | `base` → `off`: the other changes |
+|---|---|---|
+| requests/s, 1 concurrent | 1.011 (0.918 – 1.111), 6/12 | 1.020 (0.936 – 1.089), 7/12 |
+| requests/s, 8 concurrent | 1.006 (0.971 – 1.111), 6/12 | 0.995 (0.948 – 1.247), 5/12 |
+| requests/s, 64 concurrent | 1.004 (0.691 – 1.309), 6/12 | 0.977 (0.790 – 1.152), 6/12 |
+| CPU per request, 1 concurrent | 0.994 (0.964 – 1.033), 5/12 | 1.004 (0.970 – 1.027), 8/12 |
+| CPU per request, 8 concurrent | 0.962 (0.934 – 0.998), 2/12 | 1.014 (0.974 – 1.038), 8/12 |
+| CPU per request, 64 concurrent | 0.982 (0.914 – 1.109), 6/12 | 0.908 (0.827 – 1.009), 3/12 |
+| bytes per request, 8 concurrent | 0.976 (0.974 – 0.977), 1/12 | 1.001 (1.000 – 1.010), 9/12 |
+| bytes per request, 64 concurrent | 0.962 (0.955 – 0.974), 1/12 | 0.984 (0.972 – 1.045), 3/12 |
+| GET 64 MiB | 0.966 (0.829 – 1.055), 5/12 | 0.920 (0.558 – 1.015), 3/12 |
+| POST 64 MiB | 0.958 (0.759 – 1.027), 3/12 | 1.021 (0.928 – 1.207), 7/12 |
+| HPACK blocks/s | 0.937 (0.850 – 1.060), 4/12 | 1.110 (1.002 – 1.197), 10/12 |
+| `HttpClient` → Kestrel, requests/s | 0.956 (0.683 – 1.427), 6/12 | 1.131 (1.072 – 1.843), 10/12 |
+
+- **Runtime async changes no throughput here that this series can see.** At 1
+  concurrent that excludes a change of more than about 11 %, at 8 a loss of
+  more than 3 %. At 64 it excludes little: a loss or gain of 30 % would fit.
+- **It allocates less**: 2.4 % per request at 8 concurrent and 3.8 % at 64, each
+  in 11 of 12 blocks. At 1 concurrent it is 8 bytes more.
+- **It does not give back what .NET 11 costs our code** (see 2026-11-19 and
+  2026-11-20). CPU per request at 1 concurrent is level, and the 4 % at 8 is
+  borderline, one of more than forty figures compared.
+- **The last row shows the noise.** Neither end of `HttpClient` → Kestrel is
+  code of ours, and it still came out 13 % higher in 10 of 12 blocks. So the
+  11 % of HPACK, also in 10 of 12, is no finding either.
+
+The baseline in `CLAUDE.md` stays the one of 2026-11-19. This series moved
+nothing in it, and its absolute figures at 64 concurrent (`on`: 91 724 req/s,
+13 180 – 119 400) are worse to compare with. The script, the evaluation and its
+output are in
+[`docs/evidence/2026-12-30-h2bench-runtime-async/`](evidence/2026-12-30-h2bench-runtime-async/).
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

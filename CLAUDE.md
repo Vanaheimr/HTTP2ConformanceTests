@@ -407,9 +407,29 @@ had noticed either:
   turned up a defect: `python3` on Windows was the Store stub, so it ended
   without a verdict (fixed). **Docker Desktop itself is still unverified.**
 
-**Performance** is measured by `tests/h2bench`. **The figures below predate
-Hermod's switch to `runtime-async=on` (2026-12-14) and have not been measured
-again yet.** Figures re-baselined
+**Performance** is measured by `tests/h2bench`. **Hermod's switch to
+`runtime-async=on` (2026-12-14) moved no throughput that could be established**,
+so the baseline of 2026-11-19 below stands. Measured on 2026-12-30 on .NET
+11.0.1, twelve blocks per scenario: `4b8be28a`, `e150cf93`, and `e150cf93` with
+the switch taken out, back to back within a block. The figures are the median of
+the ratios within a block, with their 96 % interval:
+
+| | the switch alone | `4b8be28a` → `e150cf93` |
+|---|---|---|
+| requests/s, 1 concurrent | 1.01 (0.92 – 1.11) | 1.03 (0.89 – 1.32) |
+| requests/s, 8 concurrent | 1.01 (0.97 – 1.11) | 1.02 (0.98 – 1.22) |
+| requests/s, 64 concurrent | 1.00 (0.69 – 1.31) | 1.06 (0.68 – 1.23) |
+| CPU per request, 1 / 8 / 64 | 0.99 / 0.96 / 0.98 | 0.99 / 0.99 / 0.93 |
+| allocation per request, 1 / 8 / 64 | 1.00 / 0.98 / 0.96 | 1.01 / 0.98 / 0.95 |
+
+What is established is the allocation: 2 % less at 8 concurrent and 4 % less at
+64, in 11 of 12 blocks. At 64 concurrent and in the transfers the machine was
+too busy (5 – 13 cores of other work) to exclude a change of a third. So runtime
+async does not give back the CPU that .NET 11 costs our code, below. The
+absolute figures of `e150cf93` were 9 125 / 44 540 / 91 724 req/s at 1 / 8 / 64
+concurrent (64: 13 180 – 119 400). See [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md).
+
+The baseline: figures taken
 **2026-11-19** at pin `4b8be28a`, **.NET 11.0.0**, 16 logical cores, client and
 server in one process (so every number covers both roles plus TLS and loopback).
 **Ten full default runs, reported as median (range).** Each run was paired with a

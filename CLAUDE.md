@@ -282,8 +282,9 @@ process. Hermod fixed it on 2026-12-22 (`f3d14f6f`), and the pin has it since
 `69df81a0`. On 2026-12-29, at `001a3237`, 1 run of 6 failed on
 `HandlersThatOutliveTheirStreams_AreBounded`, and that is the test's: it read
 its count of started handlers before the last one had started. Since
-Hermod#564 it waits for them, and the pin `e150cf93` gave 6 runs of 6. See the
-entries of those days in
+Hermod#564 it waits for them, and the pin `e150cf93` gave 6 runs of 6. A handler
+still ending could hold the last place in the same test; Hermod#580 fixed that,
+and `68592233` gave 6 of 6 as well. See the entries of those days in
 [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md). The
 Linux leg is a real gate as of 2026-08-13; the three scenarios that used to
 differ there are settled, and *Harnesses that differed on Linux* below records

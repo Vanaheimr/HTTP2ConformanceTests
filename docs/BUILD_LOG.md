@@ -7153,6 +7153,37 @@ nothing in it, and its absolute figures at 64 concurrent (`on`: 91 724 req/s,
 output are in
 [`docs/evidence/2026-12-30-h2bench-runtime-async/`](evidence/2026-12-30-h2bench-runtime-async/).
 
+## 2026-12-30 — Advance the pin to 68592233: nothing new for HTTP/2, two tests that hold under load
+
+Hermod `e150cf93` → `68592233`, 50 commits, merges included; Styx `912fe0bb` →
+`677bee7a` (an `AGENTS.md` and an `.editorconfig`); MetrologicalCBOR.NET
+`9ba4418c` → `90f892f0` (private units only with IDs 32768 – 65535). TOTP.NET
+stays at `e22aef5e`. Hermod's master was one commit further, DNS Push only,
+with its CI still running.
+
+Nothing changed under `Hermod/HTTP2/`, nor in a type it uses. The commits are
+about the HTTP/1.x client and server, HTTP/3 and QUIC, SSH, DNS and SMTP, and
+the diff is large because many files went to block-scoped namespaces. Two HTTP/2
+tests changed:
+
+- `HandlersThatOutliveTheirStreams_AreBounded` (Hermod#580) had a second race
+  beside the one #564 fixed. The handler of an answered request counts until its
+  task has ended, a little after its response, and could hold the last place
+  under load. The answered requests all come first now, and one that is refused
+  early is repeated.
+- `Keepalive_DetectsSilentConnection` fires the client's timer itself, where it
+  measured with a stopwatch.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 872/872 in 6 runs of 6, two at a time; `Hermod.Tests.HTTP2`
+  (the gate's filter): 866/866
+- `run-tests.sh`: 55/55; h2spec: 146/146 over h2 and h2c, twice
+- the CI of Hermod at `68592233`, of Styx at `677bee7a` and of
+  MetrologicalCBOR.NET at `90f892f0`: green
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

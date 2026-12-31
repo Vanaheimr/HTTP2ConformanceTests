@@ -152,9 +152,14 @@ jobs:
       # most, and a build that fails before the test step leaves no .trx, which
       # upload-artifact reports as a warning rather than a second failure — the
       # compile error is the finding there.
+      #
+      # The .log is the demo host's own, divided by harness run. run-tests.sh
+      # leaves it only when a run failed.
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.leg }}
-          path: artifacts/*.trx
+          path: |
+            artifacts/*.trx
+            artifacts/run-tests-demo-*.log

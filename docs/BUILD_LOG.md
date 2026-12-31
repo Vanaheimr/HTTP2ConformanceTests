@@ -7277,6 +7277,39 @@ served. That the two failed runs were that slow is not shown: the runner deletes
 the demo's log, and 100 further runs of the two scenarios, still at 100 % CPU,
 all passed, the slowest in 5.3 s.
 
+## 2026-12-31 — The harness runner keeps the demo's log when a run fails
+
+`tests/run-tests.sh` deleted the demo's log however the suite ended, so the two
+failures at `c7919e36`, above, could not be settled. Now:
+
+- a failed run is printed with how long it took and the last 20 lines, at most,
+  that the demo logged meanwhile, and it says so when the demo is no longer
+  running;
+- unless everything passed, the whole log is kept as
+  `artifacts/run-tests-demo-<date>.log`, with a heading per harness run. That
+  includes a demo that never came up. The gate uploads it with the test results,
+  the nightly's job against Hermod master as `harness-log-<leg>`.
+
+The headings cannot go into the demo's own log. Tried under Git Bash, a native
+program whose output was redirected with `>>` wrote at its own offset, over what
+the shell had appended, and four of five headings were lost. So the runner
+copies the log together, piece by piece.
+
+**Verified** with a throw-away copy of the runner whose scenarios fail on
+purpose, under Git Bash on Windows and on Debian 13 in WSL: a misspelled mode, a
+client that stalls 12 s in the TLS handshake, and a demo stopped in between. The
+stalled client is the likely cause of that day's failures, and it now reads:
+
+```
+It took 14 s. The demo logged meanwhile (last 20 lines at most):
+  [HTTP/2] 127.0.0.1:49554: h2 over Tls13 (TLS_AES_256_GCM_SHA384)
+  [HTTP/2] Connection error ENHANCE_YOUR_CALM: Timed out after 10s reading the connection preface
+```
+
+On Linux the same client meets the handshake's own limit instead: `TLS handshake
+timed out`. The real suite: 55/55 on Windows, and no log left behind. The two
+uploads have not run yet.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

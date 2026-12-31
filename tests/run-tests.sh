@@ -21,6 +21,10 @@
 # (The formerly self-contained harnesses now live as NUnit tests in Hermod's
 #  HermodTests/HTTP2/ -- see tests/README.md.)
 #
+# A failed run is printed with how long it took and with what the demo logged
+# meanwhile. Unless everything passed, the demo's whole log is kept under
+# artifacts/, divided by run.
+#
 # Usage:
 #   tests/run-tests.sh                  # build + run everything
 #   tests/run-tests.sh --no-build       # skip the build step
@@ -114,15 +118,47 @@ fi
 # console: the attack harnesses make it log heavily, and an undrained pipe can
 # block it mid-run -- which then looks like a crash rather than backpressure.
 demo_log="$(mktemp -t h2run-demo.XXXXXX.log)"
+
+# The same log with a heading per harness run, which is what is kept when
+# something fails. It is a file of its own, copied together from $demo_log:
+# writing the headings into $demo_log itself loses them on Windows, where the
+# demo writes at its own offset, over whatever the shell appended.
+demo_runs="$(mktemp -t h2run-runs.XXXXXX.log)"
+demo_seen=0
+all_passed=0
+
 dotnet "$demo_dll" >"$demo_log" 2>&1 &
 demo_pid=$!
+
+# Take what the demo has logged since the last call, and file it under $1.
+demo_log_since() {  # $1 = heading; sets $demo_new
+    local size
+    size="$(wc -c <"$demo_log" | tr -d '[:space:]')"
+    demo_new=""
+    if [ "$size" -gt "$demo_seen" ]; then
+        # "|| true": head closes the pipe on tail when the log grew meanwhile.
+        demo_new="$(tail -c "+$((demo_seen + 1))" "$demo_log" | head -c "$((size - demo_seen))" | tr -d '\r' || true)"
+    fi
+    demo_seen="$size"
+    printf '=== %s\n%s\n' "$1" "$demo_new" >>"$demo_runs"
+}
 
 cleanup() {
     section "Stopping Demo host"
     kill "$demo_pid" 2>/dev/null || true
     wait "$demo_pid" 2>/dev/null || true
     free_ports $demo_ports || true
-    rm -f "$demo_log"
+    # Kept unless everything passed, so also when the demo never came up or the
+    # run was interrupted.
+    if [ "$all_passed" -ne 1 ]; then
+        local kept
+        kept="artifacts/run-tests-demo-$(date +%Y%m%d-%H%M%S).log"
+        demo_log_since "after the last harness run" || true
+        if mkdir -p "$root/artifacts" && cp "$demo_runs" "$root/$kept"; then
+            printf '  The demo'"'"'s log is kept in %s\n' "$kept"
+        fi
+    fi
+    rm -f "$demo_log" "$demo_runs"
 }
 trap cleanup EXIT
 
@@ -145,6 +181,7 @@ printf '  %sDemo host up (pid %s)%s\n' "$C_GREEN" "$demo_pid" "$C_OFF"
 # Let the freshly-started host JIT-warm before the harnesses fire; several of
 # them have their own short per-check timeouts.
 sleep 1
+demo_log_since "startup"
 
 # --- harness runner --------------------------------------------------------
 # $1 = label, $2 = project, $3 = mode, rest = the harness's own arguments.
@@ -165,7 +202,7 @@ run_harness() {
 
     total=$((total + 1))
 
-    local dll out rc=0 ok=0 summary
+    local dll out rc=0 ok=0 summary started took verdict="PASS"
     if ! dll="$(find_dll "$project" "$here")"; then
         fails+=("$label")
         printf '  %sFAIL  %s%s\n' "$C_RED" "$label" "$C_OFF"
@@ -173,7 +210,10 @@ run_harness() {
         return 0
     fi
 
+    started="$(date +%H:%M:%S)"
+    took="$SECONDS"
     out="$(dotnet "$dll" "$@" 2>&1)" || rc=$?
+    took=$((SECONDS - took))
 
     if [ "$rc" -eq 0 ]; then
         if [ "$mode" = "exitcode" ]; then
@@ -182,6 +222,13 @@ run_harness() {
             ok=1
         fi
     fi
+
+    # What the demo has to say about a failure may come a moment after it.
+    if [ "$ok" -ne 1 ]; then
+        verdict="FAIL"
+        sleep 1
+    fi
+    demo_log_since "$verdict  $label  (started $started, took ${took} s)"
 
     if [ "$ok" -eq 1 ]; then
         passed=$((passed + 1))
@@ -203,6 +250,15 @@ run_harness() {
             printf '        %s(exit 0, but not a single check reported a pass)%s\n%s\n' "$C_GRAY" "$C_OFF" "$out"
         else
             printf '        %s(exit %s)%s\n%s\n' "$C_GRAY" "$rc" "$C_OFF" "$out"
+        fi
+        if [ -n "$demo_new" ]; then
+            printf '        %sIt took %s s. The demo logged meanwhile (last 20 lines at most):%s\n' "$C_GRAY" "$took" "$C_OFF"
+            printf '%s\n' "$demo_new" | tail -n 20 | sed 's/^/          /'
+        else
+            printf '        %sIt took %s s. The demo logged nothing meanwhile.%s\n' "$C_GRAY" "$took" "$C_OFF"
+        fi
+        if ! kill -0 "$demo_pid" 2>/dev/null; then
+            printf '        %sThe demo host is no longer running.%s\n' "$C_RED" "$C_OFF"
         fi
     fi
 }
@@ -247,6 +303,7 @@ done
 # --- summary ---------------------------------------------------------------
 section "Summary"
 if [ "${#fails[@]}" -eq 0 ]; then
+    all_passed=1
     printf '  %s%s/%s harness runs passed%s\n' "$C_GREEN" "$passed" "$total" "$C_OFF"
     exit 0
 fi

@@ -24,5 +24,8 @@ tests/autobahn/reports/
 # Auto-generated launch profiles (machine-specific ports)
 tests/*/Properties/launchSettings.json
 
+# Test results and kept logs (CI's .trx files, tests/run-tests.sh)
+/artifacts/
+
 # Output of tools/autobahn-repro.sh
 tests/autobahn/repro/

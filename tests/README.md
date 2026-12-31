@@ -27,6 +27,11 @@ listener on 8443/8080 — the HTTP/1.1 sibling's demo uses the same ports — is
 named and left alone, and the runner then stops instead of starting beside it,
 since its harnesses could not tell which server answered.
 
+A failed run is printed with how long it took and with what the demo logged
+meanwhile. Unless everything passed, the demo's whole log is kept as
+`artifacts/run-tests-demo-<date>.log`, with a heading per harness run; CI
+uploads it with the test results.
+
 A harness run passes when it exits 0, printed no `✗` and printed at least one
 `✓`. The last clause is from the dead-target audit of 2026-10-29: before it, a
 run that checked nothing at all, such as a misspelled mode, counted as a pass.

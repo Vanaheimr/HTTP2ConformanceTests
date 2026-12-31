@@ -337,6 +337,15 @@ jobs:
         shell: bash
         run: tests/run-tests.sh --no-build
 
+      # There is a log to upload only when a harness run failed.
+      - name: Upload the demo's log
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-log-${{ matrix.leg }}
+          path: artifacts/run-tests-demo-*.log
+          if-no-files-found: ignore
+
   interop:
     # Our client against eight foreign HTTP/2 servers over the public internet —
     # see INTEROP.md for what the matrix covers and why it exists.

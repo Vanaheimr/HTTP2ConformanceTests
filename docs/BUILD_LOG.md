@@ -7232,6 +7232,51 @@ Three defects turned up, each with a test that failed first:
 - not re-run here: h2bench, browsers, h2load, Autobahn. The encoder's change is
   one call per field value, and what it costs is not measured
 
+## 2026-12-31 — Advance the pin to c7919e36: a TRACE carries no cookies
+
+Hermod `8ab02e44` → `c7919e36`, 8 commits, merges included. Styx,
+MetrologicalCBOR.NET and TOTP.NET stay. Hermod#586 is written for this
+repository; the rest is SMTP, TCP servers, and tests that wait longer.
+
+- **A TRACE carries no cookies from the jar.** Its response echoes the request,
+  and RFC 9110 §9.3.8 rules out stored cookies in it. Hermod#584 had missed that.
+  The test for it fails without the fix.
+- **The HTTP/1.x client has the jar too**, as `AHTTPClient.CookieJar`, and one jar
+  can serve both versions. Its cache needed no change: it sits below the
+  redirects and the cookies are added above it, so it had neither of the two
+  defects #584 fixed in `HTTP2CachingClient`. The two clients read a field's
+  octets differently, UTF-8 there and Latin-1 here, so the HTTP/1.x client
+  converts, and a cookie beyond US-ASCII goes back as the octets it came as.
+- **Not for HTTP/2 yet:** Hermod's TCP servers now let more than 200 clients wait
+  for `accept` on Windows (`f0421672`). `HTTP2Server` has a listener of its own,
+  and there it is still 200.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 887/887 in 6 runs of 6, two at a time; `Hermod.Tests.HTTP2`
+  (the gate's filter): 881/881. The two cookie jar fixtures in `Tests.HTTP`,
+  which the gate here does not run: 78/78
+- h2spec: 146/146 over h2 and h2c, twice
+- `run-tests.sh`: 53/55, then 55/55; see below
+- the CI of Hermod#586: green on Windows, Debian and macOS; CI and nightly of
+  the merge commit `c7919e36`: green
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
+**The two harness failures** were `h2attack idle idle-data` and `h2connect
+multiplex`. Both ended before their scenario began, with a connection abort
+(10053) as the harness wrote its SETTINGS right after the client preface. The
+machine was at 100 % CPU with the test runs of other sessions, and the second
+run took 752 s. Nothing under `Hermod/HTTP2/Server` or `Core` differs between
+the pins.
+
+The likely cause is the server's 10 s limit. A client whose side of the TLS
+handshake takes 12 s gets the same error at the same write, and the demo logs
+`Timed out after 10s reading the connection preface`; one that takes 5 s is
+served. That the two failed runs were that slow is not shown: the runner deletes
+the demo's log, and 100 further runs of the two scenarios, still at 100 % CPU,
+all passed, the slowest in 5.3 s.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

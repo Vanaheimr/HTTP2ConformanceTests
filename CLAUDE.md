@@ -9,7 +9,7 @@ direction-neutral framing, HPACK, stream layer, settings, HTTP semantics —,
 `Server`, `Client` and `WebSocket`). This repo adds the `Demo/` host,
 the `tests/` live-host raw-frame harnesses, the `h2bench` benchmark, and the
 h2spec/Autobahn drivers; the
-872 NUnit unit + integration tests live with the stack in Hermod
+886 NUnit unit + integration tests live with the stack in Hermod
 (`HermodTests/HTTP2/`).
 
 This is a learning/reference implementation in the spirit of the Vanaheimr
@@ -62,7 +62,7 @@ falls back to HTTP/1.1 — use a curl with nghttp2, or .NET's `HttpClient`.
 Target framework is `net11.0` (since 2026-11-19, with Hermod and Styx). Uses a
 self-signed cert generated at startup.
 
-**Tests:** most coverage is the **872 NUnit tests** in
+**Tests:** most coverage is the **886 NUnit tests** in
 `libs/Hermod/HermodTests/HTTP2/` — run `dotnet test HTTP2.slnx --filter
 "FullyQualifiedName~Tests.HTTP2"`. The remaining **55** live-host harness runs
 (demo-driven raw-frame scenarios) run via `tests/run-tests.sh`; conformance via
@@ -117,6 +117,11 @@ WebSocket value types, and the auth schemes are each their own file).
 | `WebSocketConnection.cs` (+ `WebSocketDeflate.cs`, `WebSocketOpcode.cs`, `WebSocketMessage.cs`, `WebSocketRole.cs`, `WebSocketProtocolException.cs`) | RFC 6455 WebSocket framing (masking, opcodes, fragmentation, close handshake) + RFC 7692 permessage-deflate over an `IHTTP2Tunnel`, direction-aware via `WebSocketRole` |
 | `HTTPSemantics.cs` | RFC 9110 semantics as an `HTTP2RequestHandler`: reads `:method` and `:path` and hands the rest to the version-independent `HTTPResourceSemantics` (moved to Hermod's `HTTP/`, below) — never touches frames/streams/HPACK |
 | `HTTPAuthentication.cs` | The HTTP/2 side of the RFC 9110 §11 authentication framework (401/WWW-Authenticate/Authorization). The framework itself and the Basic (RFC 7617) / Bearer (RFC 6750) / Digest (RFC 7616) / Token schemes moved **out** of `HTTP2/` on 2026-10-01 into Hermod's version-independent `HTTP/Authentication/` — see the pin-bump note in [`docs/BUILD_LOG.md`](docs/BUILD_LOG.md) |
+
+**The cookie jar was never in `HTTP2/`**: `HTTPCookieJar` (+ `HTTPStoredCookie`)
+is in Hermod's `HTTP/General/` since 2026-12-31 (Hermod#584), and stores and
+returns cookies by RFC 6265bis §5.7 and §5.8. `HTTP2ClientOptions.CookieJar`
+switches it on.
 
 **Moved out of `HTTP2/` into Hermod's version-independent `HTTP/`**, so that
 the HTTP/1.x stack shares them — the HTTP/2 stack still uses each of them,
@@ -250,10 +255,15 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   `MaxRedirects` follows `Location` with the §15.4 rewriting rules — but only
   within this connection's own origin, since pooling is single-origin by design.
   Since 2026-11-27 Hermod's `HTTP/` reads `Set-Cookie` and `Cookie` as
-  RFC 6265bis has a user agent read them (`HTTPCookie`). A cookie jar that
-  stores and sends them remains open — see the task list.
+  RFC 6265bis has a user agent read them (`HTTPCookie`), and since 2026-12-31
+  (Hermod#584) the client stores and sends them, opt-in via `CookieJar`:
+  buffered and streamed requests, WebSockets, each redirect hop, the answer to a
+  401. A caller's own `cookie` field wins. `HTTP2CachingClient` sits above the
+  connection that adds the cookies, so it asks the jar for its `Vary` selection,
+  and it no longer stores the end of a redirect under the path it began at.
+  The HTTP/1.x client does not use the jar yet.
 
-**Verification:** **872/872** NUnit tests and **55/55** harness runs on *both*
+**Verification:** **886/886** NUnit tests and **55/55** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
 Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
 2026-12-04 HermodTests runs its fixtures in parallel, and since then some
@@ -687,8 +697,7 @@ p50 halved, because throughput doubled, and the max rose; see above. At
 `1264be56` gave 0.54 ms in the same series.
 
 All originally-planned roadmap tracks (A–E) plus every follow-up extension are
-**done**. Two things are genuinely open (see the task list):
-- a decision on a client cookie jar;
+**done**, the client's cookie jar since 2026-12-31. One thing is genuinely open:
 - what .NET 11 costs our code. Same IL, CPU per request +35 – 58 % and
   −12 % at 64 concurrent, where `HttpClient` → Kestrel loses 4 %. The extra CPU
   is the thread pool spinning, located on 2026-11-20 in .NET 11's new

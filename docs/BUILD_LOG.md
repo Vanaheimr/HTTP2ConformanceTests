@@ -7184,6 +7184,54 @@ tests changed:
   MetrologicalCBOR.NET at `90f892f0`: green
 - not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
 
+## 2026-12-31 — Advance the pin to 8ab02e44: the client keeps cookies
+
+Hermod `68592233` → `8ab02e44`, 13 commits, merges included. Styx,
+MetrologicalCBOR.NET and TOTP.NET stay. Under `Hermod/HTTP2/` there is only
+Hermod#584, written for this repository; the rest is SSH, SMTP and DNS.
+
+**`HTTPCookieJar`** closes the last open item of the client. It follows the
+storage and retrieval models of draft-ietf-httpbis-rfc6265bis-22 (§5.7, §5.8), is
+in Hermod's `HTTP/` because nothing in it depends on the version, and is off
+unless `HTTP2ClientOptions.CookieJar` is set. Decided on the way:
+
+- **In memory only.** Cookies are credentials, and where to keep them is the
+  application's decision.
+- **`SameSite` restricts nothing.** Our requests come from no site.
+- **One `cookie` field, not crumbs** (RFC 9113 §8.2.3). They exist for better
+  compression, and our encoder never indexes a cookie.
+- **A caller's own `cookie` field goes out as it is**, and what it is answered
+  with is stored all the same.
+- **Set-Cookie in a 1xx is ignored**, as 6265bis §5.3 permits.
+
+Three defects turned up, each with a test that failed first:
+
+- **The cache did not know the jar.** The cookies are added below
+  `HTTP2CachingClient`, so with `Vary: Cookie` Bob got Alice's page. It now looks
+  up with the cookies the request would carry, and stores under those it did
+  carry, which the response says: a login may change the jar in between.
+- **The end of a redirect was cached as its beginning**, jar or not. With
+  `MaxRedirects`, a page that led to a login stayed the login page after the
+  login. Such a response is not stored any more.
+- **The HPACK encoder wrote US-ASCII where the decoder reads Latin-1.** `Jörg` in
+  a cookie went back as `J?rg`. This one was in both roles.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 886/886 in 6 runs of 6, two at a time; `Hermod.Tests.HTTP2`
+  (the gate's filter): 880/880. The jar's own tests are in `Tests.HTTP`, which the
+  gate here does not run: 61/61
+- against Kestrel, which sets the cookies and reads them back, and against
+  .NET's `CookieContainer` where the two follow the same rule
+- `h2interop`: 8 of 8 foreign servers. It uses no jar, but its field values go
+  through the changed encoder
+- `run-tests.sh`: 55/55; h2spec: 146/146 over h2 and h2c, twice
+- the CI of Hermod#584: green on Windows, Debian and macOS. That of the merge
+  commit was still running when this was written
+- not re-run here: h2bench, browsers, h2load, Autobahn. The encoder's change is
+  one call per field value, and what it costs is not measured
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

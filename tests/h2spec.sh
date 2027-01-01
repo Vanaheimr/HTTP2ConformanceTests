@@ -19,6 +19,10 @@
 #   * runs h2spec against the TLS and/or cleartext listener,
 #   * stops the demo again (via an EXIT trap, even on error/Ctrl-C).
 #
+# After a run with failures it prints what the demo logged during the tests that
+# failed. Unless everything passed, the demo's whole log is kept under
+# artifacts/, divided by h2spec test.
+#
 # Usage:
 #   tests/h2spec.sh                        # both transports (TLS + h2c)
 #   tests/h2spec.sh --transport tls        # only the TLS listener :8443
@@ -122,7 +126,9 @@ if [ -z "$demo_dll" ]; then
     echo "Demo host not built (no HTTP2.Demo.dll). Run without --no-build first." >&2
     exit 1
 fi
-demo_log="$(mktemp -t h2spec-demo.XXXXXX.log)"
+demo_log_open
+demo_failed="$(mktemp -t h2spec-failed.XXXXXX.log)"
+all_passed=0
 dotnet "$demo_dll" >"$demo_log" 2>&1 &
 demo_pid=$!
 
@@ -130,7 +136,10 @@ cleanup() {
     kill "$demo_pid" 2>/dev/null || true
     wait "$demo_pid" 2>/dev/null || true
     free_ports $demo_ports || true
-    rm -f "$demo_log" "${h2spec_out:-}"
+    # Kept unless everything passed, so also when the demo never came up or the
+    # run was interrupted.
+    if [ "$all_passed" -eq 1 ]; then demo_log_close; else demo_log_close h2spec-demo; fi
+    rm -f "$demo_failed" "${h2spec_out:-}"
 }
 trap cleanup EXIT
 
@@ -156,6 +165,38 @@ echo "Demo host up (pid $demo_pid)"
 # process's first request is slow. The per-test timeout above is the other half.
 sleep 1
 
+# Reads h2spec's output and files the demo's log under the test it belongs to.
+# h2spec prints a test's name, and once it is over a carriage return and the
+# result, so a line with a carriage return in it is a test just finished. When it
+# failed, the address it connected from comes first, on a line of its own; the
+# demo logs that address too. The next test starts meanwhile, so what the demo
+# writes around that moment can end up with its neighbour.
+follow_h2spec() {
+    local line result from
+    while IFS= read -r line; do
+        case "$line" in
+            *$'\r'*)
+                result="${line##*$'\r'}"
+                result="${result#"${result%%[![:space:]]*}"}"
+                case "$result" in "using source address "*)
+                    from="${result#using source address }"
+                    IFS= read -r line || true
+                    result="${line#"${line%%[![:space:]]*}"}  (from $from)" ;;
+                esac
+                demo_log_since "$result"
+                case "$result" in
+                    *✔*) ;;
+                    *)   printf '%s\n' "$result" >>"$demo_failed"
+                         printf '%s' "$demo_new" | tail -n 20 | sed 's/^/          /' >>"$demo_failed" ;;
+                esac ;;
+            *[![:space:]]*)
+                printf 'h2spec: %s\n' "$line" >>"$demo_runs" ;;
+        esac
+    done
+}
+
+demo_log_since "startup"
+
 failed=0
 h2spec_out="$(mktemp -t h2spec-out.XXXXXX.log)"
 run_h2spec() {  # $1 = extra args describing the transport
@@ -163,11 +204,26 @@ run_h2spec() {  # $1 = extra args describing the transport
 
     # Teed rather than captured, so the run still streams; set +e because
     # under pipefail a failing h2spec would otherwise end the script right here.
+    # MSYS_NO_PATHCONV: without it Git Bash turns "-P /echo" into a Windows path,
+    # and h2spec asks for "C:/Program Files/Git/echo".
+    # tee writes to three places: the file, follow_h2spec (5, the pipe) and our
+    # own output (6), where a test's name shows before its result is there.
     set +e
+    : >"$demo_failed"
     # shellcheck disable=SC2086
-    "$h2spec" "$@" -P "$path" -o "$timeout" $strict $spec 2>&1 | tee "$h2spec_out"
-    rc=${PIPESTATUS[0]}
+    {
+        MSYS_NO_PATHCONV=1 "$h2spec" "$@" -P "$path" -o "$timeout" $strict $spec 2>&1 \
+            | tee "$h2spec_out" /dev/fd/5 5>&1 >&6 \
+            | follow_h2spec
+        rc=${PIPESTATUS[0]}
+    } 6>&1
     set -e
+
+    if [ -s "$demo_failed" ]; then
+        echo
+        echo "What the demo logged during the tests that failed (100 lines at most):"
+        head -n 100 "$demo_failed"
+    fi
 
     # The exit status says whether a test failed, not whether any ran -- so the
     # verdict also needs h2spec's own last line, "N tests, P passed, S
@@ -208,5 +264,6 @@ if [ "$failed" -gt 0 ]; then
     echo "h2spec reported failures on $failed transport(s)."
     exit 1
 fi
+all_passed=1
 echo "h2spec: all conformance tests passed."
 exit 0

@@ -88,6 +88,10 @@ h2spec -h 127.0.0.1 -p 8080 -P /echo
 
 Both should print `146 tests, 146 passed, 0 skipped, 0 failed`.
 
+In Git Bash, put `MSYS_NO_PATHCONV=1` in front of `h2spec`. Without it Git Bash
+rewrites `/echo` to `C:/Program Files/Git/echo`, and h2spec asks for that.
+`tests/h2spec.sh` takes care of it.
+
 ### Useful flags
 
 | Flag | Meaning |

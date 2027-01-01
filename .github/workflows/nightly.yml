@@ -151,7 +151,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: h2spec-${{ matrix.leg }}
-          path: artifacts/*.txt
+          # The .log is the demo's own, there only when h2spec did not pass.
+          path: |
+            artifacts/*.txt
+            artifacts/h2spec-demo-*.log
 
   autobahn:
     # Plain ubuntu-latest, deliberately NOT the debian:13 container the other

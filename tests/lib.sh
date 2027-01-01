@@ -22,6 +22,56 @@ is_windows() {
     esac
 }
 
+# --- demo_log_open / demo_log_since / demo_log_close --------------------------
+# The demo host's log, divided by what was running when it was written, and kept
+# when something failed. Used by run-tests.sh and h2spec.sh:
+#
+#   demo_log_open                   # sets $demo_log; start the demo with >"$demo_log"
+#   demo_log_since "PASS  h2attack" # sets $demo_new to what it logged since the
+#                                   # last call, and files it under that heading
+#   demo_log_close run-tests-demo   # keeps the result as
+#                                   # artifacts/run-tests-demo-<date>.log
+#   demo_log_close                  # throws it away
+#
+# The headings go into a second file. Written into $demo_log itself they are
+# lost on Windows, where the demo writes at its own offset, over whatever the
+# shell appended.
+#
+# The log is read through a file descriptor that stays open, by the shell
+# itself. h2spec.sh asks after each of some 290 tests, and starting even one
+# program each time, slow under Git Bash, would put it behind h2spec.
+demo_log_open() {
+    demo_log="$(mktemp -t h2demo.XXXXXX.log)"
+    demo_runs="$(mktemp -t h2demo-runs.XXXXXX.log)"
+    demo_new=""
+    exec 4<"$demo_log"
+}
+
+demo_log_since() {  # $1 = heading
+    local line
+    demo_new=""
+    while IFS= read -r line <&4; do
+        demo_new="$demo_new${line%$'\r'}"$'\n'
+    done
+    # A last line without its end; the rest of it comes with the next call.
+    demo_new="$demo_new$line"
+    printf '=== %s\n%s' "$1" "$demo_new" >>"$demo_runs"
+}
+
+demo_log_close() {  # [$1 = name to keep it under]
+    local top kept
+    if [ -n "${1:-}" ]; then
+        top="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+        kept="artifacts/$1-$(date +%Y%m%d-%H%M%S).log"
+        demo_log_since "at the end"
+        if mkdir -p "$top/artifacts" && cp "$demo_runs" "$top/$kept"; then
+            echo "The demo's log is kept in $kept"
+        fi
+    fi
+    exec 4<&-
+    rm -f "$demo_log" "$demo_runs"
+}
+
 # --- free_ports <port>... --------------------------------------------------
 # Stop OUR stale listener on the given TCP ports, and nothing else. A demo host
 # or Autobahn echo server left bound by an earlier run would fault the next

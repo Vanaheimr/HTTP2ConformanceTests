@@ -30,7 +30,8 @@ since its harnesses could not tell which server answered.
 A failed run is printed with how long it took and with what the demo logged
 meanwhile. Unless everything passed, the demo's whole log is kept as
 `artifacts/run-tests-demo-<date>.log`, with a heading per harness run; CI
-uploads it with the test results.
+uploads it with the test results. `h2spec.sh` does the same, with a heading per
+h2spec test, as `artifacts/h2spec-demo-<date>.log`.
 
 A harness run passes when it exits 0, printed no `✗` and printed at least one
 `✓`. The last clause is from the dead-target audit of 2026-10-29: before it, a

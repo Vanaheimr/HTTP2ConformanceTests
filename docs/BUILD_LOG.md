@@ -7310,6 +7310,47 @@ On Linux the same client meets the handshake's own limit instead: `TLS handshake
 timed out`. The real suite: 55/55 on Windows, and no log left behind. The two
 uploads have not run yet.
 
+## 2026-12-31 — h2spec.sh keeps the demo's log too, and asks for /echo on Windows
+
+`tests/h2spec.sh` also deleted the demo's log however the run ended. One run is
+146 tests per transport, so the last lines of the log say little about the test
+that failed. h2spec prints each result as it comes, and the driver now files
+what the demo logged meanwhile under that test:
+
+- after a transport with failures it prints what the demo logged during the
+  tests that failed;
+- unless everything passed, the whole log is kept as
+  `artifacts/h2spec-demo-<date>.log`, with h2spec's own output in between. The
+  nightly uploads it.
+
+h2spec starts the next test at once, so a line can end up with the neighbour of
+its test. For a failed test h2spec names the address it connected from, which
+the demo logs as well, and the heading carries it:
+
+```
+× 2: Sends a HEAD request  (from 127.0.0.1:51037)
+          [HTTP/2] ALPN negotiated h2c with 127.0.0.1:51037
+          [Request] stream=1 HEAD /slow (host: 127.0.0.1:8080)
+```
+
+What the two runners share is in `tests/lib.sh` (`demo_log_open`,
+`demo_log_since`, `demo_log_close`). It reads the log through a file descriptor
+that stays open, without starting a program per test.
+
+**Under Git Bash the driver had never asked for `/echo`.** The first log kept showed
+`GET C:/Program Files/Git/slow`: Git Bash rewrites an argument that looks like a
+Unix path, so `-P /echo` reached h2spec as `C:/Program Files/Git/echo`. All 146
+tests passed that way as well, since the demo answers an unknown path with a
+404, and h2spec takes that for an answer too. The driver now switches the
+rewriting off for that one command, and `/echo` gives 146/146 over h2 and h2c on
+Windows, twice.
+
+**Verified** with `--path /slow --timeout 1` on Windows, which fails the four
+tests that wait for an answer, and on Debian 13 in WSL with a stand-in printing
+h2spec's format, since h2spec is not installed there. The nightly runs the real
+one on Linux. `run-tests.sh` on the shared code: 55/55 on Windows, and runs that
+fail on purpose are reported as before on both platforms.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on

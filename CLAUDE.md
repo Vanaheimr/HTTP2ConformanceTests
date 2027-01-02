@@ -9,7 +9,7 @@ direction-neutral framing, HPACK, stream layer, settings, HTTP semantics —,
 `Server`, `Client` and `WebSocket`). This repo adds the `Demo/` host,
 the `tests/` live-host raw-frame harnesses, the `h2bench` benchmark, and the
 h2spec/Autobahn drivers; the
-887 NUnit unit + integration tests live with the stack in Hermod
+888 NUnit unit + integration tests live with the stack in Hermod
 (`HermodTests/HTTP2/`).
 
 This is a learning/reference implementation in the spirit of the Vanaheimr
@@ -62,7 +62,7 @@ falls back to HTTP/1.1 — use a curl with nghttp2, or .NET's `HttpClient`.
 Target framework is `net11.0` (since 2026-11-19, with Hermod and Styx). Uses a
 self-signed cert generated at startup.
 
-**Tests:** most coverage is the **887 NUnit tests** in
+**Tests:** most coverage is the **888 NUnit tests** in
 `libs/Hermod/HermodTests/HTTP2/` — run `dotnet test HTTP2.slnx --filter
 "FullyQualifiedName~Tests.HTTP2"`. The remaining **55** live-host harness runs
 (demo-driven raw-frame scenarios) run via `tests/run-tests.sh`; conformance via
@@ -264,7 +264,7 @@ of the wire (our server ↔ .NET `HttpClient`/curl; our client ↔ .NET Kestrel)
   and it no longer stores the end of a redirect under the path it began at.
   The HTTP/1.x client uses the same jar (Hermod#586), and the two can share one.
 
-**Verification:** **887/887** NUnit tests and **55/55** harness runs on *both*
+**Verification:** **888/888** NUnit tests and **55/55** harness runs on *both*
 platforms — one `tests/run-tests.sh`, run under Git Bash on Windows and bash on
 Debian 13 — all gated per push by `.github/workflows/ci.yml`. Since
 2026-12-04 HermodTests runs its fixtures in parallel, and since then some

@@ -7351,6 +7351,47 @@ h2spec's format, since h2spec is not installed there. The nightly runs the real
 one on Linux. `run-tests.sh` on the shared code: 55/55 on Windows, and runs that
 fail on purpose are reported as before on both platforms.
 
+## 2027-01-02 — Advance the pin to eec82aa9: NUnit 5.1.0, and the year 2027
+
+Hermod `c7919e36` → `eec82aa9`, 65 commits, merges included; Styx `677bee7a` →
+`bfea80b5`, MetrologicalCBOR.NET `90f892f` → `e808e12`, TOTP.NET `e22aef5` →
+`a75e6da`. Most of it is SMTP, DNS and SSH.
+
+- **NUnit 5.1.0 and NUnit.Analyzers 4.17.0** in all four. This repository names
+  neither itself. The four have to move together: HermodTests references
+  StyxTests, and Styx's 5.1.0 with Hermod's 5.0.0 is a package downgrade
+  (`NU1605`), which ends the restore.
+- **The copyright year is 2027**, in the four and in the eleven files here.
+- **`HTTP2Server` lets more than 200 clients wait on Windows** (Hermod
+  `717174ae`), which the entry for `c7919e36` had left open. Windows cuts the
+  queue of a listening socket to 200; of 300 clients that came before the first
+  `accept`, 100 were refused. `ManyClientsWaitingTests` is new.
+- `ClientDataAfterResetTests` no longer fails when the writer loop is slow
+  (`5a707f2c`). Apart from the year, nothing else
+  under `Hermod/HTTP2` changed.
+
+### Verified at the new pin
+
+- build: 0 errors, 0 warnings, Debug and Release
+- `Tests.HTTP2`: 888/888 in 6 runs of 6, two at a time
+- `Hermod.Tests.HTTP2` (the gate's filter): 881/882 once, then 882/882 in 40
+  runs of 40, up to three at a time. Which test failed is not known: that run was
+  started with `-v q`, which prints no names
+- h2spec: 146/146 over h2 and h2c, twice
+- `run-tests.sh`: 54/55, then 55/55; see below
+- CI of `eec82aa9` in Hermod: green
+- not re-run here: `h2interop`, h2bench, browsers, h2load, Autobahn
+
+**The harness failure was a client too slow for the server's 10 s limit**, and
+this time the kept log shows it. `h2attack madeyoureset priority-length` ended
+with a connection abort (10053) before its scenario began, and the demo had
+logged `Timed out after 10s reading the connection preface`. The day before, with
+Hermod at `8d6ca431`, `h2attack malformed missingmethod` had failed the same way.
+The machine was at 100 % CPU both times. The HTTP/1.1 conformance repository saw
+the same there: the first TLS handshake of a .NET client process at times takes
+4 to 23 s on Windows. So that is most likely what the two failures at `c7919e36`
+were as well.
+
 ## Roadmap — candidate next tracks (planning only)
 
 Ordered by value-per-effort. Tracks A–C stay in the "from scratch on
